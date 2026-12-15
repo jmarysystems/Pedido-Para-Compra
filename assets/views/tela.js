@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215b';
-import * as ui from '../ui.js?v=20261215b';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215c';
+import * as ui from '../ui.js?v=20261215c';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -46,6 +46,11 @@ export async function render(raiz, ctx) {
   let selecionado = null;
 
   raiz.innerHTML = `
+    <div class="abas" id="abas">
+      <button type="button" class="aba aba-ativa" data-aba="pedidos">Pedidos</button>
+      <button type="button" class="aba" data-aba="novo" id="aba-novo" hidden>Novo Pedido</button>
+    </div>
+    <div id="painel-pedidos">
     <div class="cartao">
       <div class="cartao-topo"><h2>${pedidos.length} pedido(s) de compra</h2>
         ${podeEditar ? '<button type="button" class="botao-primario" id="novo-pedido">Novo pedido de compra</button>' : ''}
@@ -65,9 +70,22 @@ export async function render(raiz, ctx) {
       </div>
     </div>
 
-    <div id="lista"></div>`;
+    <div id="lista"></div>
+    </div>
+    <div id="painel-novo" hidden></div>`;
 
   const lista = raiz.querySelector('#lista');
+
+  function mostrarAba(nome) {
+    for (const b of raiz.querySelectorAll('#abas .aba')) {
+      b.classList.toggle('aba-ativa', b.dataset.aba === nome);
+    }
+    raiz.querySelector('#painel-pedidos').hidden = nome !== 'pedidos';
+    raiz.querySelector('#painel-novo').hidden = nome !== 'novo';
+  }
+  for (const b of raiz.querySelectorAll('#abas .aba')) {
+    b.addEventListener('click', () => mostrarAba(b.dataset.aba));
+  }
   const barra = raiz.querySelector('#barra-selecao');
   const busca = raiz.querySelector('#busca');
 
@@ -340,10 +358,12 @@ export async function render(raiz, ctx) {
     const hoje = new Date().toISOString().slice(0, 10);
     const itens = [{ descricao: '', quantidade: 1, unidade: 'UN', valor_de_custo_do_fornecedor: 0 }];
 
-    const { fechar, corpo } = ui.modal({
-      titulo: 'Novo pedido de compra',
-      largura: '960px',
-      corpo: `
+    const painel = raiz.querySelector('#painel-novo');
+    raiz.querySelector('#aba-novo').hidden = false;
+    mostrarAba('novo');
+    painel.innerHTML = `
+      <div class="cartao">
+        <div class="cartao-topo"><h2>Novo pedido de compra</h2></div>
         <form id="form-novo" class="grade grade-2">
           ${ui.campoTexto('Número', 'numero', numeroSugerido, { obrigatorio: true })}
           <label class="campo"><span>Fornecedor *</span>
@@ -373,8 +393,14 @@ export async function render(raiz, ctx) {
             <button type="submit" class="botao-primario">Criar pedido</button>
             <button type="button" id="cancelar-novo">Cancelar</button>
           </div>
-        </form>`,
-    });
+        </form>
+      </div>`;
+    const corpo = painel;
+    const fechar = () => {
+      painel.innerHTML = '';
+      raiz.querySelector('#aba-novo').hidden = true;
+      mostrarAba('pedidos');
+    };
 
     // fornecedores para o campo de busca (código - razão social)
     const fornecedores = [];
