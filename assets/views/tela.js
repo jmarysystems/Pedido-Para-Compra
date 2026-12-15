@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215a';
-import * as ui from '../ui.js?v=20261215a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215b';
+import * as ui from '../ui.js?v=20261215b';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -19,6 +19,14 @@ const rotuloRecebimento = (v) =>
 
 const badgeRecebimento = (v) =>
   v === 'total' ? 'badge-ok' : (v === 'parcial' ? 'badge-alerta' : 'badge-neutro');
+
+const LOJAS = [
+  { valor: 'b7a4f02e-581b-4e60-9beb-917b9cf7f94c', rotulo: 'LOJA 01 - JERUSALEM' },
+  { valor: 'd51d158a-d7c3-4212-a151-95162e36db43', rotulo: 'LOJA 02 - SANTANA' },
+  { valor: '42ad3c3e-ea4b-4eaa-8a46-86caa79e5a0f', rotulo: 'LOJA 03 - FLUMINENSE' },
+  { valor: 'e7b34df9-e875-416b-af68-3d63ef3302f2', rotulo: 'LOJA 04 - ARACAPÉ' },
+];
+const nomeLoja = (id) => (LOJAS.find((l) => l.valor === id) || {}).rotulo || '';
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -91,7 +99,7 @@ export async function render(raiz, ctx) {
                   ${rotuloRecebimento(p.recebimento)}</span>
               </h2>
               <p class="sub" style="margin:6px 0 0">
-                ${ui.esc(fornecedor)} · ${ui.dataBR(p.data_pedido)} · ${itens.length} item(ns) ·
+                ${ui.esc(fornecedor)}${p.loja_id ? ` · ${ui.esc(nomeLoja(p.loja_id))}` : ''} · ${ui.dataBR(p.data_pedido)} · ${itens.length} item(ns) ·
                 total <strong>${brl(p.valor_total)}</strong> ·
                 ${p.nota_fiscal ? `NF ${ui.esc(p.nota_fiscal)}` : 'sem nota fiscal'}
                 ${p.enviado_em ? ` · enviado em ${ui.dataHoraBR(p.enviado_em)}` : ''}
@@ -153,6 +161,8 @@ export async function render(raiz, ctx) {
           ${ui.campoSelect('Situação', 'status',
             SITUACOES.map((s) => ({ valor: s, rotulo: BADGE[s] })), p.status || 'gerado')}
           ${ui.campoTexto('Data do pedido', 'data_pedido', p.data_pedido || '', { tipo: 'date' })}
+          ${ui.campoSelect('Loja', 'loja_id',
+            [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS], p.loja_id || '')}
           ${ui.campoTexto('Nota fiscal', 'nota_fiscal', p.nota_fiscal || '')}
           ${ui.campoSelect('Recebimento', 'recebimento',
             RECEBIMENTOS, p.recebimento || 'nao', { obrigatorio: true })}
@@ -281,6 +291,7 @@ export async function render(raiz, ctx) {
           nota_fiscal_em: d.nota_fiscal ? new Date().toISOString() : null,
           recebimento: d.recebimento || 'nao',
           observacao: d.observacao || null,
+          loja_id: d.loja_id || null,
         });
 
         for (const id of removidos) {
@@ -340,6 +351,8 @@ export async function render(raiz, ctx) {
                    placeholder="Digite o código ou o nome do fornecedor" autocomplete="off">
             <datalist id="lista-fornecedores"></datalist></label>
           ${ui.campoTexto('Data do pedido', 'data_pedido', hoje, { tipo: 'date' })}
+          ${ui.campoSelect('Loja', 'loja_id',
+            [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS], '', { obrigatorio: true })}
           <label class="campo"><span>Observação</span><input name="observacao"></label>
 
           <div class="campo-largo" style="margin-top:6px">
@@ -455,6 +468,7 @@ export async function render(raiz, ctx) {
           recebimento: 'nao',
           observacao: d.observacao || null,
           criado_por: ctx.perfil?.id || null,
+          loja_id: d.loja_id || null,
         });
         const { error } = await sb.from('pedido_itens').insert(validos.map((i) => ({
           pedido_id: pedido.id,
