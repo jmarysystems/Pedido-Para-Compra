@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, atualizar, excluir } from '../api.js?v=20261119b';
-import * as ui from '../ui.js?v=20261119b';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215a';
+import * as ui from '../ui.js?v=20261215a';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -39,7 +39,9 @@ export async function render(raiz, ctx) {
 
   raiz.innerHTML = `
     <div class="cartao">
-      <div class="cartao-topo"><h2>${pedidos.length} pedido(s) de compra</h2></div>
+      <div class="cartao-topo"><h2>${pedidos.length} pedido(s) de compra</h2>
+        ${podeEditar ? '<button type="button" class="botao-primario" id="novo-pedido">Novo pedido de compra</button>' : ''}
+      </div>
       <p class="sub">Abra os itens, registre o recebimento e a nota fiscal, edite, exclua ou imprima o pedido.</p>
       <label class="campo" style="max-width:420px"><span>Pesquisar</span>
         <input type="search" id="busca" placeholder="Número do pedido ou fornecedor"></label>
@@ -315,6 +317,166 @@ export async function render(raiz, ctx) {
       }
     });
   }
+
+  // ------------------------------------------------------------- novo
+  async function modalNovo() {
+    const ano = new Date().getFullYear();
+    const maior = pedidos.reduce((m, p) => {
+      const n = Number(String(p.numero || '').split('-').pop()) || 0;
+      return Math.max(m, n);
+    }, 0);
+    const numeroSugerido = `PED-${ano}-${String(maior + 1).padStart(5, '0')}`;
+    const hoje = new Date().toISOString().slice(0, 10);
+    const itens = [{ descricao: '', quantidade: 1, unidade: 'UN', valor_de_custo_do_fornecedor: 0 }];
+
+    const { fechar, corpo } = ui.modal({
+      titulo: 'Novo pedido de compra',
+      largura: '960px',
+      corpo: `
+        <form id="form-novo" class="grade grade-2">
+          ${ui.campoTexto('Número', 'numero', numeroSugerido, { obrigatorio: true })}
+          <label class="campo"><span>Fornecedor *</span>
+            <input name="fornecedor" list="lista-fornecedores" required
+                   placeholder="Digite o código ou o nome do fornecedor" autocomplete="off">
+            <datalist id="lista-fornecedores"></datalist></label>
+          ${ui.campoTexto('Data do pedido', 'data_pedido', hoje, { tipo: 'date' })}
+          <label class="campo"><span>Observação</span><input name="observacao"></label>
+
+          <div class="campo-largo" style="margin-top:6px">
+            <div class="cartao-topo" style="margin-bottom:8px">
+              <strong>Itens do pedido</strong>
+              <button type="button" class="botao-pequeno" id="add-item-novo">Adicionar item</button>
+            </div>
+            <div class="tabela-rolagem"><table id="tabela-itens-novo">
+              <thead><tr><th>SKU</th><th>Descrição</th><th>QTD Pedido</th>
+                <th>UN Pedido</th><th>CUSTO Pedido</th><th class="num">Total</th><th></th></tr></thead>
+              <tbody></tbody>
+              <tfoot><tr><th colspan="5">Total do pedido</th>
+                <th class="num" id="total-novo">—</th><th></th></tr></tfoot>
+            </table></div>
+          </div>
+
+          <div class="linha-acoes campo-largo">
+            <button type="submit" class="botao-primario">Criar pedido</button>
+            <button type="button" id="cancelar-novo">Cancelar</button>
+          </div>
+        </form>`,
+    });
+
+    // fornecedores para o campo de busca (código - razão social)
+    const fornecedores = [];
+    for (let ini = 0; ; ini += 1000) {
+      const { data, error } = await sb.from('fornecedores')
+        .select('id, codigo, razao_social').order('codigo').range(ini, ini + 999);
+      if (error || !data || !data.length) break;
+      fornecedores.push(...data);
+      if (data.length < 1000) break;
+    }
+    corpo.querySelector('#lista-fornecedores').innerHTML = fornecedores
+      .map((f) => `<option value="${ui.esc(`${f.codigo} - ${f.razao_social}`)}"></option>`).join('');
+
+    const tbody = corpo.querySelector('#tabela-itens-novo tbody');
+    const totalEl = corpo.querySelector('#total-novo');
+
+    function recalcular() {
+      let total = 0;
+      for (const i of itens) {
+        i.valor_total = Math.round((Number(i.quantidade) || 0)
+          * (Number(i.valor_de_custo_do_fornecedor) || 0) * 100) / 100;
+        total += i.valor_total;
+      }
+      totalEl.textContent = brl(total);
+      return total;
+    }
+
+    function desenharItens() {
+      tbody.innerHTML = itens.map((i, idx) => `
+        <tr data-i="${idx}">
+          <td><input data-campo="sku" value="${ui.esc(i.sku || '')}" style="width:90px"></td>
+          <td><input data-campo="descricao" value="${ui.esc(i.descricao || '')}" style="min-width:220px"></td>
+          <td><input data-campo="quantidade" type="number" step="0.001"
+                     value="${i.quantidade ?? ''}" style="width:80px"></td>
+          <td><input data-campo="unidade" value="${ui.esc(i.unidade || 'UN')}" style="width:60px"></td>
+          <td><input data-campo="valor_de_custo_do_fornecedor" type="number" step="0.01"
+                     value="${i.valor_de_custo_do_fornecedor ?? ''}" style="width:90px"></td>
+          <td class="num">${brl(i.valor_total)}</td>
+          <td><button type="button" class="botao-pequeno botao-perigo"
+                     data-remover-item="${idx}">×</button></td>
+        </tr>`).join('');
+
+      for (const input of tbody.querySelectorAll('[data-campo]')) {
+        input.addEventListener('input', () => {
+          const idx = Number(input.closest('tr').dataset.i);
+          const campo = input.dataset.campo;
+          itens[idx][campo] = ['quantidade', 'valor_de_custo_do_fornecedor'].includes(campo)
+            ? (input.value === '' ? null : Number(input.value)) : input.value;
+          recalcular();
+          const cel = input.closest('tr').querySelectorAll('td')[5];
+          if (cel) cel.textContent = brl(itens[idx].valor_total);
+        });
+      }
+      for (const b of tbody.querySelectorAll('[data-remover-item]')) {
+        b.addEventListener('click', () => {
+          itens.splice(Number(b.dataset.removerItem), 1);
+          desenharItens();
+        });
+      }
+      recalcular();
+    }
+    desenharItens();
+
+    corpo.querySelector('#add-item-novo').addEventListener('click', () => {
+      itens.push({ descricao: '', quantidade: 1, unidade: 'UN', valor_de_custo_do_fornecedor: 0 });
+      desenharItens();
+    });
+    corpo.querySelector('#cancelar-novo').addEventListener('click', fechar);
+
+    corpo.querySelector('#form-novo').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const d = ui.dadosDoForm(ev.target);
+      const texto = String(d.fornecedor || '').trim();
+      const codigo = texto.split(' - ')[0].trim();
+      const fornecedor = fornecedores.find((f) => String(f.codigo) === codigo)
+        || fornecedores.find((f) => `${f.codigo} - ${f.razao_social}` === texto);
+      if (!fornecedor) { ui.toast('Selecione um fornecedor da lista.', 'erro'); return; }
+      const validos = itens.filter((i) => String(i.descricao || '').trim());
+      if (!validos.length) { ui.toast('Adicione pelo menos um item com descrição.', 'erro'); return; }
+
+      const botao = ev.target.querySelector('button[type="submit"]');
+      botao.disabled = true;
+      botao.textContent = 'Criando…';
+      try {
+        const pedido = await criar('pedidos_gerados', {
+          numero: d.numero,
+          fornecedor_id: fornecedor.id,
+          valor_total: recalcular(),
+          data_pedido: d.data_pedido || hoje,
+          status: 'gerado',
+          recebimento: 'nao',
+          observacao: d.observacao || null,
+          criado_por: ctx.perfil?.id || null,
+        });
+        const { error } = await sb.from('pedido_itens').insert(validos.map((i) => ({
+          pedido_id: pedido.id,
+          sku: i.sku || null,
+          descricao: i.descricao,
+          quantidade: Number(i.quantidade) || 0,
+          unidade: i.unidade || 'UN',
+          valor_de_custo_do_fornecedor: Number(i.valor_de_custo_do_fornecedor) || 0,
+        })));
+        if (error) throw new Error(error.message);
+        fechar();
+        ui.toast(`Pedido ${pedido.numero} criado.`);
+        ctx.recarregar();
+      } catch (erro) {
+        ui.toast(erro.message, 'erro');
+        botao.disabled = false;
+        botao.textContent = 'Criar pedido';
+      }
+    });
+  }
+
+  raiz.querySelector('#novo-pedido')?.addEventListener('click', modalNovo);
 
   // ------------------------------------------------------------- ações
   raiz.querySelector('#editar')?.addEventListener('click', () => {
