@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215p';
-import * as ui from '../ui.js?v=20261215p';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215q';
+import * as ui from '../ui.js?v=20261215q';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -125,7 +125,7 @@ export async function render(raiz, ctx) {
             </div>
           </div>
           <div class="linha-acoes">
-            <button type="button" class="botao-pequeno" data-itens="${ui.esc(p.id)}">Itens</button>
+            <button type="button" class="botao-pequeno" data-itens="${ui.esc(p.id)}">Abrir</button>
             ${podeEditar ? `<button type="button" class="botao-pequeno" data-receber="${ui.esc(p.id)}">Recebimento / NF</button>` : ''}
             <button type="button" class="botao-pequeno" data-imprimir="${ui.esc(p.id)}">Imprimir</button>
           </div>
@@ -153,7 +153,7 @@ export async function render(raiz, ctx) {
       });
     }
     for (const b of lista.querySelectorAll('[data-itens]')) {
-      b.addEventListener('click', () => modalItens(pedidos.find((p) => p.id === b.dataset.itens)));
+      b.addEventListener('click', () => modalNovo(pedidos.find((p) => p.id === b.dataset.itens)));
     }
     for (const b of lista.querySelectorAll('[data-receber]')) {
       b.addEventListener('click', () => modalRecebimento(pedidos.find((p) => p.id === b.dataset.receber)));
