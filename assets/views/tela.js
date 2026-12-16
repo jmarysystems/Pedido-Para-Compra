@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215m';
-import * as ui from '../ui.js?v=20261215m';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215n';
+import * as ui from '../ui.js?v=20261215n';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -810,43 +810,101 @@ export async function render(raiz, ctx) {
     });
   }
 
-  function imprimir(p) {
-    const itens = p.pedido_itens || [];
-    document.querySelectorAll('.area-impressao').forEach((n) => n.remove());
-    const el = document.createElement('div');
-    el.className = 'area-impressao';
-    el.innerHTML = `
-      <div class="print-cabecalho">
-        <div class="titulo">
-          <h1>Pedido de Compra</h1>
-          <h2>${ui.esc(p.numero)}</h2>
-        </div>
-      </div>
-      <p class="print-periodo">
-        ${ui.esc(p.fornecedores?.razao_social || '')} · ${ui.dataBR(p.data_pedido)}
-      </p>
-      <table>
-        <thead><tr><th>SKU</th><th>Descrição</th><th>Qtd</th><th>Un.</th>
-          <th>Custo</th><th>Total</th></tr></thead>
-        <tbody>
-          ${itens.map((i) => `<tr>
-            <td>${ui.esc(i.sku || '')}</td>
-            <td>${ui.esc(i.descricao)}</td>
-            <td>${num(i.quantidade)}</td>
-            <td>${ui.esc(i.unidade || '')}</td>
-            <td>${brl(i.valor_de_custo_do_fornecedor)}</td>
-            <td>${brl(i.valor_total)}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table>
-      <p style="text-align:right;font-weight:700;margin-top:10px">Total: ${brl(p.valor_total)}</p>
-      <div class="print-assinaturas">
-        <div>Assinatura/Comprador</div>
-        <div>Assinatura/Fornecedor</div>
-      </div>`;
-    document.body.appendChild(el);
-    window.addEventListener('afterprint', () => el.remove(), { once: true });
-    window.print();
+  async function imprimir(p) {
+    try {
+      ui.toast('Gerando o HTML do pedido…');
+      const itens = p.pedido_itens || [];
+      const { data: prods } = await sb.from('produtos').select('sku, ean')
+        .in('sku', itens.map((i) => i.sku).filter(Boolean));
+      const eanPorSku = new Map((prods || []).map((x) => [String(x.sku), x.ean]));
+      const total = itens.reduce((a, i) => a + (Number(i.valor_total) || 0), 0);
+      const totalUn = itens.reduce((a, i) => a + (Number(i.quantidade) || 0), 0);
+      const numeroExibido = p.codigo_auxiliar || p.numero;
+      const linhas = itens.map((i) => `<tr>
+<td>${ui.esc(i.codigo_produto_fornecedor || '')}</td>
+<td>${ui.esc(eanPorSku.get(String(i.sku)) || '')}</td>
+<td>${ui.esc(i.sku || '')}</td>
+<td class="desc">${ui.esc(i.descricao || '')}</td>
+<td>${ui.esc(i.unidade || 'UN')} ${num(i.quantidade)}</td>
+<td>${brl(i.valor_de_custo_do_fornecedor)}</td>
+<td>${brl(i.valor_total)}</td></tr>`).join('');
+      const html = `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ordem de Compra Nº ${ui.esc(numeroExibido)} - Claeck Supermercados</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #111; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+header { background: #000; color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 18px; }
+.logo { background: #fff; color: #1a3a8a; font-weight: bold; font-size: 22px; line-height: 1.05; padding: 10px 14px; text-align: center; border-radius: 4px; white-space: nowrap; }
+.logo small { display: block; font-size: 11px; letter-spacing: 2px; color: #1a7a3a; }
+header h1 { margin: 0; font-size: 24px; letter-spacing: 1px; }
+.info { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #000; margin-top: 12px; }
+.info div { padding: 10px 14px; border-bottom: 1px solid #999; }
+.info div b { display: block; font-size: 12px; color: #444; }
+.info div span { font-size: 16px; font-weight: bold; }
+.meta { display: flex; gap: 12px; margin-top: 12px; }
+.meta .box { border: 2px solid #000; padding: 8px 14px; }
+.meta .box b { display: block; font-size: 12px; color: #444; }
+.meta .box span { font-size: 18px; font-weight: bold; }
+table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
+th { background: #000; color: #fff; padding: 8px 6px; text-align: left; font-size: 12px; }
+th.sub { background: #f5e6b8; color: #000; }
+td { border: 1px solid #999; padding: 7px 6px; vertical-align: top; }
+td.num { text-align: right; }
+tfoot td { font-weight: bold; background: #f5e6b8; }
+footer { margin-top: 24px; font-size: 12px; color: #555; }
+</style></head><body><div class="wrap">
+<header><div class="logo">Claeck<small>SUPERMERCADOS</small></div>
+<h1>PEDIDO DE COMPRA CLAECK SUPERMERCADOS</h1></header>
+<div class="info">
+<div><b>LOJA</b><span>${ui.esc(p.loja_id ? nomeLoja(p.loja_id) : '')}</span></div>
+<div><b>FORNECEDOR</b><span>${ui.esc(p.fornecedores?.razao_social || '')}</span></div>
+<div><b>FORMA DE PAGAMENTO</b><span>${ui.esc([p.forma_pagamento, p.prazo].filter(Boolean).join(' - '))}</span></div>
+<div><b>OBS. GERAIS</b><span>${ui.esc(p.observacao || '')}</span></div>
+</div>
+<div class="meta">
+<div class="box"><b>DATA PEDIDO</b><span>${ui.dataBR(p.data_pedido)}</span></div>
+<div class="box"><b>Nº PEDIDO</b><span>${ui.esc(numeroExibido)}</span></div>
+</div>
+<table><thead>
+<tr><th colspan="3">CÓDIGOS</th><th rowspan="2">DESCRIÇÃO DO PRODUTO</th>
+<th rowspan="2">UNIDADE / QUANTIDADE</th><th rowspan="2">CUSTO COM IMPOSTO</th>
+<th rowspan="2">TOTAL</th></tr>
+<tr><th class="sub">CÓDIGO INTERNO FORNECEDOR</th><th class="sub">EAN</th>
+<th class="sub">CÓDIGO INTERNO CLAECK</th></tr>
+</thead><tbody>${linhas}</tbody>
+<tfoot><tr><td colspan="4">TOTAL</td><td>${num(totalUn)} unidades</td><td></td>
+<td class="num">${brl(total)}</td></tr></tfoot></table>
+<footer>Ordem de Compra Nº ${ui.esc(numeroExibido)} - Claeck Supermercados</footer>
+</div></body></html>`;
+      const { data: cfg, error: erroCfg } = await sb.from('config_publicacao')
+        .select('github_token').eq('id', 1).maybeSingle();
+      if (erroCfg || !cfg?.github_token) throw new Error('Token de publicação não configurado.');
+      const nome = `ordem-compra-${numeroExibido}.html`;
+      const api = `https://api.github.com/repos/jmarysystems/temporario/contents/${nome}`;
+      const cab = { Authorization: `Bearer ${cfg.github_token}`,
+        Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+      const existente = await fetch(api, { headers: cab });
+      const sha = existente.ok ? (await existente.json()).sha : undefined;
+      const bytes = new TextEncoder().encode(html);
+      let binario = '';
+      for (let k = 0; k < bytes.length; k += 8192) {
+        binario += String.fromCharCode.apply(null, bytes.subarray(k, k + 8192));
+      }
+      const resp = await fetch(api, { method: 'PUT', headers: cab,
+        body: JSON.stringify({ message: `Ordem de compra ${numeroExibido}`,
+          content: btoa(binario), ...(sha ? { sha } : {}) }) });
+      if (!resp.ok) throw new Error(`GitHub ${resp.status}`);
+      const url = `https://www.jmarysystems.com.br/temporario/${nome}`;
+      await atualizar('pedidos_gerados', p.id, { link_pedido: url });
+      p.link_pedido = url;
+      ui.toast('Pedido publicado e link salvo.');
+      window.open(url, '_blank');
+    } catch (e) {
+      ui.toast(e.message || 'Não foi possível gerar o pedido.', 'erro');
+    }
   }
 
   desenhar();
