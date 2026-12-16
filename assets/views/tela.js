@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215f';
-import * as ui from '../ui.js?v=20261215f';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215g';
+import * as ui from '../ui.js?v=20261215g';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -372,7 +372,9 @@ export async function render(raiz, ctx) {
           <div class="cartao">
             <div class="cartao-topo"><h2>Novo pedido de compra</h2></div>
             <div class="grade grade-2">
-              ${ui.campoTexto('Número', 'numero', numeroSugerido, { obrigatorio: true })}
+              <label class="campo"><span>Número</span>
+                <input name="numero" value="${numeroSugerido}" readonly
+                       style="background:#eef2f7;color:#5b6b80"></label>
               <label class="campo"><span>Código do fornecedor (CNPJ/CPF ou código) *</span>
                 <input name="fornecedor_codigo" list="lista-fornecedor-codigo" required
                        placeholder="Ex.: 13406 ou 59.795.061" autocomplete="off">
