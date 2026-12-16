@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215g';
-import * as ui from '../ui.js?v=20261215g';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215h';
+import * as ui from '../ui.js?v=20261215h';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -400,10 +400,12 @@ export async function render(raiz, ctx) {
                 <input id="busca-sku" placeholder="Digite o SKU ou EAN" autocomplete="off"></label>
               <label class="campo"><span>Descrição do Produto</span>
                 <input id="busca-descricao" placeholder="Digite a descrição do produto" autocomplete="off"></label>
+              <label class="campo"><span>Código do Produto Por Fornecedor</span>
+                <input id="busca-codigo-fornecedor" placeholder="Código interno do fornecedor" autocomplete="off"></label>
             </div>
             <p class="sub" id="produtos-info">Digite o SKU/EAN ou a descrição para consultar.</p>
             <div class="tabela-rolagem"><table id="tabela-produtos">
-              <thead><tr><th>SKU</th><th>EAN</th><th>Descrição</th>
+              <thead><tr><th>SKU</th><th>EAN</th><th>Código do Produto Por Fornecedor</th><th>Descrição</th>
                 <th>Valor Unitário</th><th>Quantidade</th><th class="num">Subtotal</th><th></th></tr></thead>
               <tbody></tbody>
             </table></div>
@@ -415,10 +417,10 @@ export async function render(raiz, ctx) {
                 <button type="button" class="botao-pequeno" id="add-item-novo">Adicionar item</button>
               </div>
               <div class="tabela-rolagem"><table id="tabela-itens-novo">
-                <thead><tr><th>SKU</th><th>Descrição</th><th>QTD Pedido</th>
+                <thead><tr><th>SKU</th><th>EAN</th><th>Código do Produto Por Fornecedor</th><th>Descrição</th><th>QTD Pedido</th>
                   <th>UN Pedido</th><th>CUSTO Pedido</th><th class="num">Total</th><th></th></tr></thead>
                 <tbody></tbody>
-                <tfoot><tr><th colspan="5">Total do pedido</th>
+                <tfoot><tr><th colspan="7">Total do pedido</th>
                   <th class="num" id="total-novo">—</th><th></th></tr></tfoot>
               </table></div>
             </div>
@@ -510,6 +512,8 @@ export async function render(raiz, ctx) {
       tbody.innerHTML = itens.map((i, idx) => `
         <tr data-i="${idx}">
           <td><input data-campo="sku" value="${ui.esc(i.sku || '')}" style="width:90px"></td>
+          <td><input data-campo="ean" value="${ui.esc(i.ean || '')}" style="width:120px"></td>
+          <td><input data-campo="codigo_produto_fornecedor" value="${ui.esc(i.codigo_produto_fornecedor || '')}" style="width:120px"></td>
           <td><input data-campo="descricao" value="${ui.esc(i.descricao || '')}" style="min-width:220px"></td>
           <td><input data-campo="quantidade" type="number" step="0.001"
                      value="${i.quantidade ?? ''}" style="width:80px"></td>
@@ -519,7 +523,7 @@ export async function render(raiz, ctx) {
           <td class="num">${brl(i.valor_total)}</td>
           <td><button type="button" class="botao-pequeno botao-perigo"
                      data-remover-item="${idx}">×</button></td>
-        </tr>`).join('') || '<tr><td colspan="7">Nenhum item. Adicione pela aba Produtos.</td></tr>';
+        </tr>`).join('') || '<tr><td colspan="9">Nenhum item. Adicione pela aba Produtos.</td></tr>';
 
       for (const input of tbody.querySelectorAll('[data-campo]')) {
         input.addEventListener('input', () => {
@@ -528,7 +532,7 @@ export async function render(raiz, ctx) {
           itens[idx][campo] = ['quantidade', 'valor_de_custo_do_fornecedor'].includes(campo)
             ? (input.value === '' ? null : Number(input.value)) : input.value;
           recalcular();
-          const cel = input.closest('tr').querySelectorAll('td')[5];
+          const cel = input.closest('tr').querySelectorAll('td')[7];
           if (cel) cel.textContent = brl(itens[idx].valor_total);
         });
       }
@@ -551,6 +555,7 @@ export async function render(raiz, ctx) {
     // ------------------------------------------------- aba Produtos
     const buscaSku = corpo.querySelector('#busca-sku');
     const buscaDescricao = corpo.querySelector('#busca-descricao');
+    const buscaCodigoFornecedor = corpo.querySelector('#busca-codigo-fornecedor');
     const tbodyProdutos = corpo.querySelector('#tabela-produtos tbody');
     const infoProdutos = corpo.querySelector('#produtos-info');
     let timerBusca = null;
@@ -558,18 +563,31 @@ export async function render(raiz, ctx) {
     async function consultarProdutos() {
       const sku = buscaSku.value.trim();
       const descricao = buscaDescricao.value.trim();
-      if (!sku && descricao.length < 3) {
+      const codigoFornecedor = buscaCodigoFornecedor.value.trim();
+      if (!sku && descricao.length < 3 && !codigoFornecedor) {
         tbodyProdutos.innerHTML = '';
         infoProdutos.textContent = 'Digite o SKU/EAN ou a descrição para consultar.';
         return;
       }
       infoProdutos.textContent = 'Consultando…';
-      let q = sb.from('produtos').select('sku, ean, descricao').limit(50);
-      if (sku) q = q.or(`sku.eq.${sku},ean.eq.${sku}`);
-      if (descricao) q = q.ilike('descricao', `%${descricao}%`);
-      const { data, error } = await q;
-      if (error) { infoProdutos.textContent = error.message; return; }
-      const produtos = data || [];
+      let produtos;
+      if (codigoFornecedor) {
+        // Código Interno do Fornecedor fica em preco_tabelado.codigo_fornecedor
+        const { data, error } = await sb.from('preco_tabelado')
+          .select('codigo_fornecedor, produtos!inner(sku, ean, descricao)')
+          .eq('codigo_fornecedor', codigoFornecedor).limit(50);
+        if (error) { infoProdutos.textContent = error.message; return; }
+        produtos = (data || []).map((r) => ({
+          ...r.produtos, codigo_produto_fornecedor: r.codigo_fornecedor,
+        }));
+      } else {
+        let q = sb.from('produtos').select('sku, ean, descricao').limit(50);
+        if (sku) q = q.or(`sku.eq.${sku},ean.eq.${sku}`);
+        if (descricao) q = q.ilike('descricao', `%${descricao}%`);
+        const { data, error } = await q;
+        if (error) { infoProdutos.textContent = error.message; return; }
+        produtos = data || [];
+      }
       infoProdutos.textContent = produtos.length
         ? `${produtos.length} produto(s) encontrado(s). Informe valor unitário e quantidade e clique em Adicionar.`
         : 'Nenhum produto encontrado.';
@@ -577,6 +595,7 @@ export async function render(raiz, ctx) {
         <tr data-i="${idx}">
           <td class="mono">${ui.esc(p.sku || '')}</td>
           <td class="mono">${ui.esc(p.ean || '')}</td>
+          <td class="mono">${ui.esc(p.codigo_produto_fornecedor || '')}</td>
           <td>${ui.esc(p.descricao || '')}</td>
           <td><input data-prod="valor" type="number" step="0.01" min="0" value="0" style="width:100px"></td>
           <td><input data-prod="quantidade" type="number" step="0.001" min="0" value="1" style="width:80px"></td>
@@ -601,7 +620,8 @@ export async function render(raiz, ctx) {
           const qtd = Number(tr.querySelector('[data-prod="quantidade"]').value) || 0;
           if (qtd <= 0) { ui.toast('Informe a quantidade.', 'erro'); return; }
           itens.push({
-            sku: p.sku, descricao: p.descricao, quantidade: qtd, unidade: 'UN',
+            sku: p.sku, ean: p.ean, codigo_produto_fornecedor: p.codigo_produto_fornecedor || null,
+            descricao: p.descricao, quantidade: qtd, unidade: 'UN',
             valor_de_custo_do_fornecedor: valor,
           });
           desenharItens();
@@ -609,7 +629,7 @@ export async function render(raiz, ctx) {
         });
       }
     }
-    for (const campo of [buscaSku, buscaDescricao]) {
+    for (const campo of [buscaSku, buscaDescricao, buscaCodigoFornecedor]) {
       campo.addEventListener('input', () => {
         clearTimeout(timerBusca);
         timerBusca = setTimeout(consultarProdutos, 400);
@@ -655,6 +675,7 @@ export async function render(raiz, ctx) {
           quantidade: Number(i.quantidade) || 0,
           unidade: i.unidade || 'UN',
           valor_de_custo_do_fornecedor: Number(i.valor_de_custo_do_fornecedor) || 0,
+          codigo_produto_fornecedor: i.codigo_produto_fornecedor || null,
         })));
         if (error) throw new Error(error.message);
         fechar();
