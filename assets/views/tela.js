@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215j';
-import * as ui from '../ui.js?v=20261215j';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215k';
+import * as ui from '../ui.js?v=20261215k';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -389,9 +389,14 @@ export async function render(raiz, ctx) {
               ${ui.campoSelect('Loja', 'loja_id',
                 [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS],
                 pedidoEditar?.loja_id || '', { obrigatorio: true })}
-              <label class="campo"><span>Observação</span>
-                <input name="observacao" value="${ui.esc(pedidoEditar?.observacao || '')}"></label>
               ${ui.campoTexto('Código Auxiliar', 'codigo_auxiliar', pedidoEditar?.codigo_auxiliar || '')}
+              ${ui.campoTexto('Número do Pedido do Fornecedor', 'numero_pedido_fornecedor',
+                pedidoEditar?.numero_pedido_fornecedor || '')}
+              ${ui.campoTexto('Link do Pedido', 'link_pedido', pedidoEditar?.link_pedido || '',
+                { placeholder: 'Link do pedido no GitHub' })}
+              <label class="campo" style="grid-column:-2 / -1;grid-row:span 2"><span>Observação</span>
+                <textarea name="observacao" rows="4"
+                  style="width:100%;height:100%;resize:vertical">${ui.esc(pedidoEditar?.observacao || '')}</textarea></label>
             </div>
           </div>
         </div>
@@ -691,6 +696,8 @@ export async function render(raiz, ctx) {
           prazo: d.prazo || null,
           agendamento: d.agendamento ? new Date(d.agendamento).toISOString() : null,
           codigo_auxiliar: d.codigo_auxiliar || null,
+          numero_pedido_fornecedor: d.numero_pedido_fornecedor || null,
+          link_pedido: d.link_pedido || null,
         };
         let pedido;
         if (pedidoEditar) {
