@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215r';
-import * as ui from '../ui.js?v=20261215r';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261216a';
+import * as ui from '../ui.js?v=20261216a';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -38,7 +38,7 @@ export async function render(raiz, ctx) {
   const podeExcluir = ctx.pode('pedido', 'excluir');
 
   const pedidos = await listar('pedidos_gerados', {
-    select: '*, fornecedores(razao_social), pedido_itens(*)',
+    select: '*, fornecedores(codigo_fornecedor, razao_social, nome_fantasia, cnpj_cpf), pedido_itens(*)',
     ordem: 'numero',
     asc: false,
   });
@@ -56,8 +56,16 @@ export async function render(raiz, ctx) {
         ${podeEditar ? '<button type="button" class="botao-primario" id="novo-pedido">Novo pedido de compra</button>' : ''}
       </div>
       <p class="sub">Abra os itens, registre o recebimento e a nota fiscal, edite, exclua ou imprima o pedido.</p>
-      <label class="campo" style="max-width:420px"><span>Pesquisar</span>
-        <input type="search" id="busca" placeholder="Número do pedido ou fornecedor"></label>
+      <div class="grade grade-2">
+        <label class="campo"><span>Número do Pedido</span>
+          <input type="search" id="busca-numero" placeholder="Ex.: PED-2026-00008" autocomplete="off"></label>
+        <label class="campo"><span>Código Auxiliar</span>
+          <input type="search" id="busca-codigo-auxiliar" placeholder="Número do pedido no CISSPoder" autocomplete="off"></label>
+        <label class="campo"><span>Código do fornecedor (CNPJ/CPF ou código)</span>
+          <input type="search" id="busca-codigo-fornecedor-lista" placeholder="Ex.: 13406 ou 59.795.061" autocomplete="off"></label>
+        <label class="campo"><span>Descrição do fornecedor</span>
+          <input type="search" id="busca-descricao-fornecedor" autocomplete="off"></label>
+      </div>
     </div>
 
     <div id="barra-selecao" class="cartao" hidden
@@ -87,7 +95,15 @@ export async function render(raiz, ctx) {
     b.addEventListener('click', () => mostrarAba(b.dataset.aba));
   }
   const barra = raiz.querySelector('#barra-selecao');
-  const busca = raiz.querySelector('#busca');
+  const buscas = {
+    numero: raiz.querySelector('#busca-numero'),
+    codigoAuxiliar: raiz.querySelector('#busca-codigo-auxiliar'),
+    codigoFornecedor: raiz.querySelector('#busca-codigo-fornecedor-lista'),
+    descricaoFornecedor: raiz.querySelector('#busca-descricao-fornecedor'),
+  };
+  const normalizar = (t) => String(t || '').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const soDigitos = (t) => String(t || '').replace(/\D/g, '');
 
   function atualizarBarra() {
     barra.hidden = !selecionado;
@@ -103,7 +119,7 @@ export async function render(raiz, ctx) {
     const marcado = selecionado && selecionado.id === p.id;
 
     return `
-      <div class="cartao" data-id="${ui.esc(p.id)}" data-busca="${ui.esc(`${p.numero} ${fornecedor}`.toLowerCase())}"
+      <div class="cartao" data-id="${ui.esc(p.id)}"
            style="${marcado ? 'border-color:#2f7fd1;box-shadow:0 0 0 1px #2f7fd1 inset' : ''}">
         <div class="cartao-topo">
           <div class="linha-acoes" style="align-items:flex-start">
@@ -135,13 +151,29 @@ export async function render(raiz, ctx) {
   }
 
   function desenhar() {
-    const termo = busca.value.trim().toLowerCase();
-    const visiveis = pedidos.filter((p) => !termo
-      || `${p.numero} ${p.fornecedores?.razao_social || ''}`.toLowerCase().includes(termo));
+    const numero = normalizar(buscas.numero.value);
+    const codigoAuxiliar = normalizar(buscas.codigoAuxiliar.value);
+    const codigoFornecedor = normalizar(buscas.codigoFornecedor.value);
+    const codigoFornecedorDigitos = soDigitos(buscas.codigoFornecedor.value);
+    const descricaoFornecedor = normalizar(buscas.descricaoFornecedor.value);
+    const filtrando = numero || codigoAuxiliar || codigoFornecedor || descricaoFornecedor;
+    const visiveis = pedidos.filter((p) => {
+      const f = p.fornecedores || {};
+      if (numero && !normalizar(p.numero).includes(numero)) return false;
+      if (codigoAuxiliar && !normalizar(p.codigo_auxiliar).includes(codigoAuxiliar)) return false;
+      if (codigoFornecedor
+        && !normalizar(f.codigo_fornecedor).includes(codigoFornecedor)
+        && !(codigoFornecedorDigitos
+          && soDigitos(f.cnpj_cpf).includes(codigoFornecedorDigitos))) return false;
+      if (descricaoFornecedor
+        && !normalizar(f.razao_social).includes(descricaoFornecedor)
+        && !normalizar(f.nome_fantasia).includes(descricaoFornecedor)) return false;
+      return true;
+    });
 
     lista.innerHTML = visiveis.length
       ? visiveis.map(cartao).join('')
-      : ui.vazio(termo ? 'Nenhum pedido encontrado.' : 'Nenhum pedido de compra gerado.');
+      : ui.vazio(filtrando ? 'Nenhum pedido encontrado.' : 'Nenhum pedido de compra gerado.');
     ligar();
     atualizarBarra();
   }
@@ -164,7 +196,7 @@ export async function render(raiz, ctx) {
     }
   }
 
-  busca.addEventListener('input', desenhar);
+  for (const campo of Object.values(buscas)) campo.addEventListener('input', desenhar);
 
   // ------------------------------------------------------------- editar
   function modalEditar(p) {
