@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215o';
-import * as ui from '../ui.js?v=20261215o';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215p';
+import * as ui from '../ui.js?v=20261215p';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -392,6 +392,9 @@ export async function render(raiz, ctx) {
               ${ui.campoTexto('Código Auxiliar', 'codigo_auxiliar', pedidoEditar?.codigo_auxiliar || '')}
               ${ui.campoTexto('Número do Pedido do Fornecedor', 'numero_pedido_fornecedor',
                 pedidoEditar?.numero_pedido_fornecedor || '')}
+              <label class="campo"><span>STATUS</span>
+                <input value="${pedidoEditar?.link_pedido ? 'Finalizado' : 'Não Finalizado'}"
+                  readonly style="background:#eef1f5;color:#5b6b7f"></label>
               <label class="campo" style="grid-column:-2 / -1;grid-row:span 2"><span>Observação</span>
                 <textarea name="observacao" rows="4"
                   style="width:100%;height:100%;resize:vertical">${ui.esc(pedidoEditar?.observacao || '')}</textarea></label>
