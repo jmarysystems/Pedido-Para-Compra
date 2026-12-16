@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261216b';
-import * as ui from '../ui.js?v=20261216b';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261216c';
+import * as ui from '../ui.js?v=20261216c';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -235,11 +235,11 @@ export async function render(raiz, ctx) {
             </div>
             <div class="tabela-rolagem"><table id="tabela-itens">
               <thead><tr><th>SKU</th><th>Descrição</th>
-                <th>QTD Pedido</th><th>UN Pedido</th><th>CUSTO Pedido</th><th class="num">Total</th>
+                <th>QTD Pedido</th><th>UN Pedido</th><th>CUSTO Pedido</th><th>TIPO</th><th class="num">Total</th>
                 <th>QTD Nota Fiscal</th><th>UN Nota Fiscal</th><th>CUSTO Nota Fiscal</th>
                 <th class="num">Total NF</th><th></th></tr></thead>
               <tbody></tbody>
-              <tfoot><tr><th colspan="5">Total do pedido</th>
+              <tfoot><tr><th colspan="6">Total do pedido</th>
                 <th class="num" id="total-itens">—</th><th></th></tr></tfoot>
             </table></div>
           </div>
@@ -275,6 +275,10 @@ export async function render(raiz, ctx) {
           <td><input data-campo="unidade" value="${ui.esc(i.unidade || '')}" style="width:60px"></td>
           <td><input data-campo="valor_de_custo_do_fornecedor" type="number" step="0.01"
                      value="${i.valor_de_custo_do_fornecedor ?? ''}" style="width:90px"></td>
+          <td><select data-campo="tipo" style="width:95px">
+            <option value="COMPRA" ${i.tipo !== 'BONIF.' ? 'selected' : ''}>COMPRA</option>
+            <option value="BONIF." ${i.tipo === 'BONIF.' ? 'selected' : ''}>BONIF.</option>
+          </select></td>
           <td class="num">${brl(i.valor_total)}</td>
           <td><input data-campo="quantidade_nf" type="number" step="0.001"
                      value="${i.quantidade_nf ?? ''}" style="width:80px"></td>
@@ -284,7 +288,7 @@ export async function render(raiz, ctx) {
           <td class="num">${brl(i.valor_total_nf)}</td>
           <td><button type="button" class="botao-pequeno botao-perigo"
                      data-remover-item="${idx}">×</button></td>
-        </tr>`).join('') || '<tr><td colspan="11">Pedido sem itens.</td></tr>';
+        </tr>`).join('') || '<tr><td colspan="12">Pedido sem itens.</td></tr>';
 
       for (const input of tbody.querySelectorAll('[data-campo]')) {
         input.addEventListener('input', () => {
@@ -318,7 +322,7 @@ export async function render(raiz, ctx) {
       for (const tr of tbody.querySelectorAll('tr[data-i]')) {
         const idx = Number(tr.dataset.i);
         const celulas = tr.querySelectorAll('td');
-        if (celulas[5] && itens[idx]) celulas[5].textContent = brl(itens[idx].valor_total);
+        if (celulas[6] && itens[idx]) celulas[6].textContent = brl(itens[idx].valor_total);
       }
     }
 
@@ -326,7 +330,7 @@ export async function render(raiz, ctx) {
 
     corpo.querySelector('#add-item').addEventListener('click', () => {
       itens.push({
-        descricao: '', quantidade: 1, unidade: 'UN', valor_de_custo_do_fornecedor: 0,
+        descricao: '', quantidade: 1, unidade: 'UN', valor_de_custo_do_fornecedor: 0, tipo: 'COMPRA',
         quantidade_nf: null, unidade_nf: 'UN', valor_de_custo_nf: null,
       });
       desenharItens();
@@ -366,6 +370,7 @@ export async function render(raiz, ctx) {
             quantidade: Number(i.quantidade) || 0,
             unidade: i.unidade || 'UN',
             valor_de_custo_do_fornecedor: Number(i.valor_de_custo_do_fornecedor) || 0,
+            tipo: i.tipo === 'BONIF.' ? 'BONIF.' : 'COMPRA',
             quantidade_nf: i.quantidade_nf === null || i.quantidade_nf === ''
               ? null : Number(i.quantidade_nf),
             unidade_nf: i.unidade_nf || null,
@@ -472,9 +477,9 @@ export async function render(raiz, ctx) {
               </div>
               <div class="tabela-rolagem"><table id="tabela-itens-novo">
                 <thead><tr><th>SKU</th><th>EAN</th><th>Código do Produto Por Fornecedor</th><th>Descrição</th><th>QTD Pedido</th>
-                  <th>UN Pedido</th><th>CUSTO Pedido</th><th class="num">Total</th><th></th></tr></thead>
+                  <th>UN Pedido</th><th>CUSTO Pedido</th><th>TIPO</th><th class="num">Total</th><th></th></tr></thead>
                 <tbody></tbody>
-                <tfoot><tr><th colspan="7">Total do pedido</th>
+                <tfoot><tr><th colspan="8">Total do pedido</th>
                   <th class="num" id="total-novo">—</th><th></th></tr></tfoot>
               </table></div>
             </div>
@@ -580,10 +585,14 @@ export async function render(raiz, ctx) {
           <td><input data-campo="unidade" value="${ui.esc(i.unidade || 'UN')}" style="width:60px"></td>
           <td><input data-campo="valor_de_custo_do_fornecedor" type="number" step="0.01"
                      value="${i.valor_de_custo_do_fornecedor ?? ''}" style="width:90px"></td>
+          <td><select data-campo="tipo" style="width:95px">
+            <option value="COMPRA" ${i.tipo !== 'BONIF.' ? 'selected' : ''}>COMPRA</option>
+            <option value="BONIF." ${i.tipo === 'BONIF.' ? 'selected' : ''}>BONIF.</option>
+          </select></td>
           <td class="num">${brl(i.valor_total)}</td>
           <td><button type="button" class="botao-pequeno botao-perigo"
                      data-remover-item="${idx}">×</button></td>
-        </tr>`).join('') || '<tr><td colspan="9">Nenhum item. Adicione pela aba Produtos.</td></tr>';
+        </tr>`).join('') || '<tr><td colspan="10">Nenhum item. Adicione pela aba Produtos.</td></tr>';
 
       for (const input of tbody.querySelectorAll('[data-campo]')) {
         input.addEventListener('input', () => {
@@ -592,7 +601,7 @@ export async function render(raiz, ctx) {
           itens[idx][campo] = ['quantidade', 'valor_de_custo_do_fornecedor'].includes(campo)
             ? (input.value === '' ? null : Number(input.value)) : input.value;
           recalcular();
-          const cel = input.closest('tr').querySelectorAll('td')[7];
+          const cel = input.closest('tr').querySelectorAll('td')[8];
           if (cel) cel.textContent = brl(itens[idx].valor_total);
         });
       }
@@ -700,7 +709,7 @@ export async function render(raiz, ctx) {
           itens.push({
             sku: p.sku, ean: p.ean, codigo_produto_fornecedor: p.codigo_produto_fornecedor || null,
             descricao: p.descricao, quantidade: qtd, unidade: 'UN',
-            valor_de_custo_do_fornecedor: valor,
+            valor_de_custo_do_fornecedor: valor, tipo: 'COMPRA',
           });
           desenharItens();
           ui.toast(`${p.sku} - ${p.descricao} adicionado ao pedido.`);
@@ -763,6 +772,7 @@ export async function render(raiz, ctx) {
           unidade: i.unidade || 'UN',
           valor_de_custo_do_fornecedor: Number(i.valor_de_custo_do_fornecedor) || 0,
           codigo_produto_fornecedor: i.codigo_produto_fornecedor || null,
+          tipo: i.tipo === 'BONIF.' ? 'BONIF.' : 'COMPRA',
         })));
         if (error) throw new Error(error.message);
         fechar();
@@ -808,7 +818,7 @@ export async function render(raiz, ctx) {
       corpo: itens.length ? `
         <div class="tabela-rolagem"><table>
           <thead><tr><th>SKU</th><th>Descrição</th><th class="num">Qtd</th><th>Un.</th>
-            <th class="num">Custo</th><th class="num">Total</th></tr></thead>
+            <th class="num">Custo</th><th>TIPO</th><th class="num">Total</th></tr></thead>
           <tbody>
             ${itens.map((i) => `<tr>
               <td class="mono">${ui.esc(i.sku || '')}</td>
@@ -816,10 +826,11 @@ export async function render(raiz, ctx) {
               <td class="num">${num(i.quantidade)}</td>
               <td>${ui.esc(i.unidade || '')}</td>
               <td class="num">${brl(i.valor_de_custo_do_fornecedor)}</td>
+              <td>${ui.esc(i.tipo || 'COMPRA')}</td>
               <td class="num">${brl(i.valor_total)}</td>
             </tr>`).join('')}
           </tbody>
-          <tfoot><tr><th colspan="5">Total</th><th class="num">${brl(p.valor_total)}</th></tr></tfoot>
+          <tfoot><tr><th colspan="6">Total</th><th class="num">${brl(p.valor_total)}</th></tr></tfoot>
         </table></div>` : ui.vazio('Pedido sem itens.'),
     });
   }
@@ -869,6 +880,7 @@ export async function render(raiz, ctx) {
 <td>${ui.esc(eanPorSku.get(String(i.sku)) || '')}</td>
 <td>${ui.esc(i.sku || '')}</td>
 <td class="desc">${ui.esc(i.descricao || '')}</td>
+<td>${ui.esc(i.tipo || 'COMPRA')}</td>
 <td>${ui.esc(i.unidade || 'UN')} ${num(i.quantidade)}</td>
 <td>${brl(i.valor_de_custo_do_fornecedor)}</td>
 <td>${brl(i.valor_total)}</td></tr>`).join('');
@@ -914,12 +926,12 @@ footer { margin-top: 24px; font-size: 12px; color: #555; }
 </div>
 <table><thead>
 <tr><th colspan="3">CÓDIGOS</th><th rowspan="2">DESCRIÇÃO DO PRODUTO</th>
-<th rowspan="2">UNIDADE / QUANTIDADE</th><th rowspan="2">CUSTO COM IMPOSTO</th>
+<th rowspan="2">TIPO</th><th rowspan="2">UNIDADE / QUANTIDADE</th><th rowspan="2">CUSTO COM IMPOSTO</th>
 <th rowspan="2">TOTAL</th></tr>
 <tr><th class="sub">CÓDIGO INTERNO FORNECEDOR</th><th class="sub">EAN</th>
 <th class="sub">CÓDIGO INTERNO CLAECK</th></tr>
 </thead><tbody>${linhas}</tbody>
-<tfoot><tr><td colspan="4">TOTAL</td><td>${num(totalUn)} unidades</td><td></td>
+<tfoot><tr><td colspan="5">TOTAL</td><td>${num(totalUn)} unidades</td><td></td>
 <td class="num">${brl(total)}</td></tr></tfoot></table>
 <footer>Ordem de Compra Nº ${ui.esc(numeroExibido)} - Claeck Supermercados</footer>
 </div></body></html>`;
