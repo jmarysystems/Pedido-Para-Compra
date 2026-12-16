@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215d';
-import * as ui from '../ui.js?v=20261215d';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215e';
+import * as ui from '../ui.js?v=20261215e';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -381,19 +381,7 @@ export async function render(raiz, ctx) {
               ${ui.campoSelect('Loja', 'loja_id',
                 [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS], '', { obrigatorio: true })}
               <label class="campo"><span>Observação</span><input name="observacao"></label>
-            </div>
-            <div style="margin-top:14px">
-              <div class="cartao-topo" style="margin-bottom:8px">
-                <strong>Itens do pedido</strong>
-                <button type="button" class="botao-pequeno" id="add-item-novo">Adicionar item</button>
-              </div>
-              <div class="tabela-rolagem"><table id="tabela-itens-novo">
-                <thead><tr><th>SKU</th><th>Descrição</th><th>QTD Pedido</th>
-                  <th>UN Pedido</th><th>CUSTO Pedido</th><th class="num">Total</th><th></th></tr></thead>
-                <tbody></tbody>
-                <tfoot><tr><th colspan="5">Total do pedido</th>
-                  <th class="num" id="total-novo">—</th><th></th></tr></tfoot>
-              </table></div>
+              ${ui.campoTexto('Código Auxiliar', 'codigo_auxiliar', '')}
             </div>
           </div>
         </div>
@@ -413,6 +401,21 @@ export async function render(raiz, ctx) {
                 <th>Valor Unitário</th><th>Quantidade</th><th class="num">Subtotal</th><th></th></tr></thead>
               <tbody></tbody>
             </table></div>
+          </div>
+          <div class="cartao">
+            <div style="margin-top:14px">
+              <div class="cartao-topo" style="margin-bottom:8px">
+                <strong>Itens do pedido</strong>
+                <button type="button" class="botao-pequeno" id="add-item-novo">Adicionar item</button>
+              </div>
+              <div class="tabela-rolagem"><table id="tabela-itens-novo">
+                <thead><tr><th>SKU</th><th>Descrição</th><th>QTD Pedido</th>
+                  <th>UN Pedido</th><th>CUSTO Pedido</th><th class="num">Total</th><th></th></tr></thead>
+                <tbody></tbody>
+                <tfoot><tr><th colspan="5">Total do pedido</th>
+                  <th class="num" id="total-novo">—</th><th></th></tr></tfoot>
+              </table></div>
+            </div>
           </div>
         </div>
 
@@ -621,6 +624,7 @@ export async function render(raiz, ctx) {
           forma_pagamento: d.forma_pagamento || null,
           prazo: d.prazo || null,
           agendamento: d.agendamento ? new Date(d.agendamento).toISOString() : null,
+          codigo_auxiliar: d.codigo_auxiliar || null,
         });
         const { error } = await sb.from('pedido_itens').insert(validos.map((i) => ({
           pedido_id: pedido.id,
