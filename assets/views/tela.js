@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215i';
-import * as ui from '../ui.js?v=20261215i';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215j';
+import * as ui from '../ui.js?v=20261215j';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -348,7 +348,7 @@ export async function render(raiz, ctx) {
   }
 
   // ------------------------------------------------------------- novo
-  async function modalNovo() {
+  async function modalNovo(pedidoEditar = null) {
     const ano = new Date().getFullYear();
     const maior = pedidos.reduce((m, p) => {
       const n = Number(String(p.numero || '').split('-').pop()) || 0;
@@ -356,10 +356,12 @@ export async function render(raiz, ctx) {
     }, 0);
     const numeroSugerido = `PED-${ano}-${String(maior + 1).padStart(5, '0')}`;
     const hoje = new Date().toISOString().slice(0, 10);
-    const itens = [];
+    const itens = pedidoEditar ? (pedidoEditar.pedido_itens || []).map((i) => ({ ...i })) : [];
 
     const painel = raiz.querySelector('#painel-novo');
-    raiz.querySelector('#aba-novo').hidden = false;
+    const abaNovo = raiz.querySelector('#aba-novo');
+    abaNovo.textContent = pedidoEditar ? pedidoEditar.numero : 'Novo Pedido';
+    abaNovo.hidden = false;
     mostrarAba('novo');
     painel.innerHTML = `
       <div class="abas" id="subabas">
@@ -370,10 +372,10 @@ export async function render(raiz, ctx) {
       <form id="form-novo">
         <div id="sub-dados">
           <div class="cartao">
-            <div class="cartao-topo"><h2>Novo pedido de compra</h2></div>
+            <div class="cartao-topo"><h2>${pedidoEditar ? `Editar pedido — ${ui.esc(pedidoEditar.numero)}` : 'Novo pedido de compra'}</h2></div>
             <div class="grade grade-2">
               <label class="campo"><span>Número</span>
-                <input name="numero" value="${numeroSugerido}" readonly
+                <input name="numero" value="${pedidoEditar ? ui.esc(pedidoEditar.numero) : numeroSugerido}" readonly
                        style="background:#eef2f7;color:#5b6b80"></label>
               <label class="campo"><span>Código do fornecedor (CNPJ/CPF ou código) *</span>
                 <input name="fornecedor_codigo" list="lista-fornecedor-codigo" required
@@ -383,11 +385,13 @@ export async function render(raiz, ctx) {
                 <input name="fornecedor_descricao" list="lista-fornecedor-descricao"
                        placeholder="Nome do fornecedor" autocomplete="off">
                 <datalist id="lista-fornecedor-descricao"></datalist></label>
-              ${ui.campoTexto('Data do pedido', 'data_pedido', hoje, { tipo: 'date' })}
+              ${ui.campoTexto('Data do pedido', 'data_pedido', pedidoEditar?.data_pedido || hoje, { tipo: 'date' })}
               ${ui.campoSelect('Loja', 'loja_id',
-                [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS], '', { obrigatorio: true })}
-              <label class="campo"><span>Observação</span><input name="observacao"></label>
-              ${ui.campoTexto('Código Auxiliar', 'codigo_auxiliar', '')}
+                [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS],
+                pedidoEditar?.loja_id || '', { obrigatorio: true })}
+              <label class="campo"><span>Observação</span>
+                <input name="observacao" value="${ui.esc(pedidoEditar?.observacao || '')}"></label>
+              ${ui.campoTexto('Código Auxiliar', 'codigo_auxiliar', pedidoEditar?.codigo_auxiliar || '')}
             </div>
           </div>
         </div>
@@ -437,15 +441,17 @@ export async function render(raiz, ctx) {
                  { valor: 'pix', rotulo: 'Pix' },
                  { valor: 'transferencia', rotulo: 'Transferência' },
                  { valor: 'cartao', rotulo: 'Cartão' },
-                 { valor: 'dinheiro', rotulo: 'Dinheiro' }], '')}
-              ${ui.campoTexto('Prazo', 'prazo', '', { placeholder: 'Ex.: 14/21/28 dias' })}
-              ${ui.campoTexto('Data e hora do agendamento', 'agendamento', '', { tipo: 'datetime-local' })}
+                 { valor: 'dinheiro', rotulo: 'Dinheiro' }], pedidoEditar?.forma_pagamento || '')}
+              ${ui.campoTexto('Prazo', 'prazo', pedidoEditar?.prazo || '', { placeholder: 'Ex.: 14/21/28 dias' })}
+              ${ui.campoTexto('Data e hora do agendamento', 'agendamento',
+                pedidoEditar?.agendamento ? pedidoEditar.agendamento.slice(0, 16) : '',
+                { tipo: 'datetime-local' })}
             </div>
           </div>
         </div>
 
         <div class="linha-acoes" style="margin-top:14px">
-          <button type="submit" class="botao-primario">Criar pedido</button>
+          <button type="submit" class="botao-primario">${pedidoEditar ? 'Salvar pedido' : 'Criar pedido'}</button>
           <button type="button" id="cancelar-novo">Cancelar</button>
         </div>
       </form>`;
@@ -483,6 +489,10 @@ export async function render(raiz, ctx) {
       .map((f) => `<option value="${ui.esc(f.razao_social)}" label="${ui.esc(f.codigo_fornecedor)}"></option>`).join('');
     const campoCodigo = corpo.querySelector('[name="fornecedor_codigo"]');
     const campoDescricao = corpo.querySelector('[name="fornecedor_descricao"]');
+    if (pedidoEditar) {
+      const f = fornecedores.find((x) => x.id === pedidoEditar.fornecedor_id);
+      if (f) { campoCodigo.value = f.codigo_fornecedor; campoDescricao.value = f.razao_social; }
+    }
     const soDigitos = (v) => String(v || '').replace(/\D/g, '');
     campoCodigo.addEventListener('change', () => {
       const f = fornecedores.find((x) => String(x.codigo_fornecedor) === campoCodigo.value.trim())
@@ -665,9 +675,9 @@ export async function render(raiz, ctx) {
 
       const botao = ev.target.querySelector('button[type="submit"]');
       botao.disabled = true;
-      botao.textContent = 'Criando…';
+      botao.textContent = pedidoEditar ? 'Salvando…' : 'Criando…';
       try {
-        const pedido = await criar('pedidos_gerados', {
+        const dadosPedido = {
           numero: d.numero,
           fornecedor_id: fornecedor.id,
           valor_total: recalcular(),
@@ -675,13 +685,20 @@ export async function render(raiz, ctx) {
           status: 'gerado',
           recebimento: 'nao',
           observacao: d.observacao || null,
-          criado_por: ctx.perfil?.id || null,
+          criado_por: pedidoEditar?.criado_por || ctx.perfil?.id || null,
           loja_id: d.loja_id || null,
           forma_pagamento: d.forma_pagamento || null,
           prazo: d.prazo || null,
           agendamento: d.agendamento ? new Date(d.agendamento).toISOString() : null,
           codigo_auxiliar: d.codigo_auxiliar || null,
-        });
+        };
+        let pedido;
+        if (pedidoEditar) {
+          pedido = await atualizar('pedidos_gerados', pedidoEditar.id, dadosPedido);
+          await sb.from('pedido_itens').delete().eq('pedido_id', pedido.id);
+        } else {
+          pedido = await criar('pedidos_gerados', dadosPedido);
+        }
         const { error } = await sb.from('pedido_itens').insert(validos.map((i) => ({
           pedido_id: pedido.id,
           sku: i.sku || null,
@@ -693,12 +710,12 @@ export async function render(raiz, ctx) {
         })));
         if (error) throw new Error(error.message);
         fechar();
-        ui.toast(`Pedido ${pedido.numero} criado.`);
+        ui.toast(`Pedido ${pedido.numero} ${pedidoEditar ? 'atualizado' : 'criado'}.`);
         ctx.recarregar();
       } catch (erro) {
         ui.toast(erro.message, 'erro');
         botao.disabled = false;
-        botao.textContent = 'Criar pedido';
+        botao.textContent = pedidoEditar ? 'Salvar pedido' : 'Criar pedido';
       }
     });
   }
@@ -707,7 +724,7 @@ export async function render(raiz, ctx) {
 
   // ------------------------------------------------------------- ações
   raiz.querySelector('#editar')?.addEventListener('click', () => {
-    if (selecionado) modalEditar(selecionado);
+    if (selecionado) modalNovo(selecionado);
   });
 
   raiz.querySelector('#excluir')?.addEventListener('click', async () => {
