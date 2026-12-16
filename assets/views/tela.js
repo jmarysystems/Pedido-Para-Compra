@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215l';
-import * as ui from '../ui.js?v=20261215l';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215m';
+import * as ui from '../ui.js?v=20261215m';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -392,11 +392,12 @@ export async function render(raiz, ctx) {
               ${ui.campoTexto('Código Auxiliar', 'codigo_auxiliar', pedidoEditar?.codigo_auxiliar || '')}
               ${ui.campoTexto('Número do Pedido do Fornecedor', 'numero_pedido_fornecedor',
                 pedidoEditar?.numero_pedido_fornecedor || '')}
-              ${ui.campoTexto('Link do Pedido', 'link_pedido', pedidoEditar?.link_pedido || '',
-                { placeholder: 'Link do pedido no GitHub' })}
               <label class="campo" style="grid-column:-2 / -1;grid-row:span 2"><span>Observação</span>
                 <textarea name="observacao" rows="4"
                   style="width:100%;height:100%;resize:vertical">${ui.esc(pedidoEditar?.observacao || '')}</textarea></label>
+              <label class="campo" style="grid-column:1 / 4"><span>Link do Pedido</span>
+                <input name="link_pedido" value="${ui.esc(pedidoEditar?.link_pedido || '')}"
+                  placeholder="Endereço do pedido no GitHub"></label>
             </div>
           </div>
         </div>
