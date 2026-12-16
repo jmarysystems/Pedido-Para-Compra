@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215q';
-import * as ui from '../ui.js?v=20261215q';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215r';
+import * as ui from '../ui.js?v=20261215r';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -115,6 +115,7 @@ export async function render(raiz, ctx) {
                 <span class="badge">${ui.esc(BADGE[p.status] || p.status || '—')}</span>
                 <span class="badge ${badgeRecebimento(p.recebimento)}">
                   ${rotuloRecebimento(p.recebimento)}</span>
+                <span class="badge">${p.link_pedido ? 'Finalizado' : 'Não Finalizado'}</span>
               </h2>
               <p class="sub" style="margin:6px 0 0">
                 ${ui.esc(fornecedor)}${p.loja_id ? ` · ${ui.esc(nomeLoja(p.loja_id))}` : ''} · ${ui.dataBR(p.data_pedido)} · ${itens.length} item(ns) ·
