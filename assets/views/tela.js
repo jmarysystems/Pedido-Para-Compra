@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215e';
-import * as ui from '../ui.js?v=20261215e';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215f';
+import * as ui from '../ui.js?v=20261215f';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -373,10 +373,14 @@ export async function render(raiz, ctx) {
             <div class="cartao-topo"><h2>Novo pedido de compra</h2></div>
             <div class="grade grade-2">
               ${ui.campoTexto('Número', 'numero', numeroSugerido, { obrigatorio: true })}
-              <label class="campo"><span>Fornecedor *</span>
-                <input name="fornecedor" list="lista-fornecedores" required
-                       placeholder="Digite o código ou o nome do fornecedor" autocomplete="off">
-                <datalist id="lista-fornecedores"></datalist></label>
+              <label class="campo"><span>Código do fornecedor (CNPJ/CPF ou código) *</span>
+                <input name="fornecedor_codigo" list="lista-fornecedor-codigo" required
+                       placeholder="Ex.: 13406 ou 59.795.061" autocomplete="off">
+                <datalist id="lista-fornecedor-codigo"></datalist></label>
+              <label class="campo"><span>Descrição do fornecedor</span>
+                <input name="fornecedor_descricao" list="lista-fornecedor-descricao"
+                       placeholder="Nome do fornecedor" autocomplete="off">
+                <datalist id="lista-fornecedor-descricao"></datalist></label>
               ${ui.campoTexto('Data do pedido', 'data_pedido', hoje, { tipo: 'date' })}
               ${ui.campoSelect('Loja', 'loja_id',
                 [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS], '', { obrigatorio: true })}
@@ -463,13 +467,28 @@ export async function render(raiz, ctx) {
     const fornecedores = [];
     for (let ini = 0; ; ini += 1000) {
       const { data, error } = await sb.from('fornecedores')
-        .select('id, codigo, razao_social').order('codigo').range(ini, ini + 999);
+        .select('id, codigo_fornecedor, razao_social, cnpj_cpf')
+        .order('codigo_fornecedor').range(ini, ini + 999);
       if (error || !data || !data.length) break;
       fornecedores.push(...data);
       if (data.length < 1000) break;
     }
-    corpo.querySelector('#lista-fornecedores').innerHTML = fornecedores
-      .map((f) => `<option value="${ui.esc(`${f.codigo} - ${f.razao_social}`)}"></option>`).join('');
+    corpo.querySelector('#lista-fornecedor-codigo').innerHTML = fornecedores
+      .map((f) => `<option value="${ui.esc(f.codigo_fornecedor)}" label="${ui.esc(f.razao_social)}"></option>`).join('');
+    corpo.querySelector('#lista-fornecedor-descricao').innerHTML = fornecedores
+      .map((f) => `<option value="${ui.esc(f.razao_social)}" label="${ui.esc(f.codigo_fornecedor)}"></option>`).join('');
+    const campoCodigo = corpo.querySelector('[name="fornecedor_codigo"]');
+    const campoDescricao = corpo.querySelector('[name="fornecedor_descricao"]');
+    const soDigitos = (v) => String(v || '').replace(/\D/g, '');
+    campoCodigo.addEventListener('change', () => {
+      const f = fornecedores.find((x) => String(x.codigo_fornecedor) === campoCodigo.value.trim())
+        || fornecedores.find((x) => soDigitos(x.cnpj_cpf) === soDigitos(campoCodigo.value));
+      if (f) { campoCodigo.value = f.codigo_fornecedor; campoDescricao.value = f.razao_social; }
+    });
+    campoDescricao.addEventListener('change', () => {
+      const f = fornecedores.find((x) => x.razao_social === campoDescricao.value.trim());
+      if (f) campoCodigo.value = f.codigo_fornecedor;
+    });
 
     const tbody = corpo.querySelector('#tabela-itens-novo tbody');
     const totalEl = corpo.querySelector('#total-novo');
@@ -598,10 +617,11 @@ export async function render(raiz, ctx) {
     corpo.querySelector('#form-novo').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const d = ui.dadosDoForm(ev.target);
-      const texto = String(d.fornecedor || '').trim();
-      const codigo = texto.split(' - ')[0].trim();
-      const fornecedor = fornecedores.find((f) => String(f.codigo) === codigo)
-        || fornecedores.find((f) => `${f.codigo} - ${f.razao_social}` === texto);
+      const codigo = String(d.fornecedor_codigo || '').trim();
+      const soDigitos = (v) => String(v || '').replace(/\D/g, '');
+      const fornecedor = fornecedores.find((f) => String(f.codigo_fornecedor) === codigo)
+        || fornecedores.find((f) => soDigitos(f.cnpj_cpf) === soDigitos(codigo))
+        || fornecedores.find((f) => f.razao_social === String(d.fornecedor_descricao || '').trim());
       if (!fornecedor) { ui.toast('Selecione um fornecedor da lista.', 'erro'); return; }
       if (!d.loja_id) { ui.toast('Selecione a loja.', 'erro'); return; }
       const validos = itens.filter((i) => String(i.descricao || '').trim());
