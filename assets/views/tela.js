@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215c';
-import * as ui from '../ui.js?v=20261215c';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215d';
+import * as ui from '../ui.js?v=20261215d';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -356,51 +356,105 @@ export async function render(raiz, ctx) {
     }, 0);
     const numeroSugerido = `PED-${ano}-${String(maior + 1).padStart(5, '0')}`;
     const hoje = new Date().toISOString().slice(0, 10);
-    const itens = [{ descricao: '', quantidade: 1, unidade: 'UN', valor_de_custo_do_fornecedor: 0 }];
+    const itens = [];
 
     const painel = raiz.querySelector('#painel-novo');
     raiz.querySelector('#aba-novo').hidden = false;
     mostrarAba('novo');
     painel.innerHTML = `
-      <div class="cartao">
-        <div class="cartao-topo"><h2>Novo pedido de compra</h2></div>
-        <form id="form-novo" class="grade grade-2">
-          ${ui.campoTexto('Número', 'numero', numeroSugerido, { obrigatorio: true })}
-          <label class="campo"><span>Fornecedor *</span>
-            <input name="fornecedor" list="lista-fornecedores" required
-                   placeholder="Digite o código ou o nome do fornecedor" autocomplete="off">
-            <datalist id="lista-fornecedores"></datalist></label>
-          ${ui.campoTexto('Data do pedido', 'data_pedido', hoje, { tipo: 'date' })}
-          ${ui.campoSelect('Loja', 'loja_id',
-            [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS], '', { obrigatorio: true })}
-          <label class="campo"><span>Observação</span><input name="observacao"></label>
-
-          <div class="campo-largo" style="margin-top:6px">
-            <div class="cartao-topo" style="margin-bottom:8px">
-              <strong>Itens do pedido</strong>
-              <button type="button" class="botao-pequeno" id="add-item-novo">Adicionar item</button>
+      <div class="abas" id="subabas">
+        <button type="button" class="aba aba-ativa" data-sub="dados">Dados Básicos</button>
+        <button type="button" class="aba" data-sub="produtos">Produtos</button>
+        <button type="button" class="aba" data-sub="financeiro">Financeiro</button>
+      </div>
+      <form id="form-novo">
+        <div id="sub-dados">
+          <div class="cartao">
+            <div class="cartao-topo"><h2>Novo pedido de compra</h2></div>
+            <div class="grade grade-2">
+              ${ui.campoTexto('Número', 'numero', numeroSugerido, { obrigatorio: true })}
+              <label class="campo"><span>Fornecedor *</span>
+                <input name="fornecedor" list="lista-fornecedores" required
+                       placeholder="Digite o código ou o nome do fornecedor" autocomplete="off">
+                <datalist id="lista-fornecedores"></datalist></label>
+              ${ui.campoTexto('Data do pedido', 'data_pedido', hoje, { tipo: 'date' })}
+              ${ui.campoSelect('Loja', 'loja_id',
+                [{ valor: '', rotulo: 'Selecione a loja' }, ...LOJAS], '', { obrigatorio: true })}
+              <label class="campo"><span>Observação</span><input name="observacao"></label>
             </div>
-            <div class="tabela-rolagem"><table id="tabela-itens-novo">
-              <thead><tr><th>SKU</th><th>Descrição</th><th>QTD Pedido</th>
-                <th>UN Pedido</th><th>CUSTO Pedido</th><th class="num">Total</th><th></th></tr></thead>
+            <div style="margin-top:14px">
+              <div class="cartao-topo" style="margin-bottom:8px">
+                <strong>Itens do pedido</strong>
+                <button type="button" class="botao-pequeno" id="add-item-novo">Adicionar item</button>
+              </div>
+              <div class="tabela-rolagem"><table id="tabela-itens-novo">
+                <thead><tr><th>SKU</th><th>Descrição</th><th>QTD Pedido</th>
+                  <th>UN Pedido</th><th>CUSTO Pedido</th><th class="num">Total</th><th></th></tr></thead>
+                <tbody></tbody>
+                <tfoot><tr><th colspan="5">Total do pedido</th>
+                  <th class="num" id="total-novo">—</th><th></th></tr></tfoot>
+              </table></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="sub-produtos" hidden>
+          <div class="cartao">
+            <div class="cartao-topo"><h2>Consultar produtos</h2></div>
+            <div class="grade grade-2">
+              <label class="campo"><span>SKU/EAN</span>
+                <input id="busca-sku" placeholder="Digite o SKU ou EAN" autocomplete="off"></label>
+              <label class="campo"><span>Descrição do Produto</span>
+                <input id="busca-descricao" placeholder="Digite a descrição do produto" autocomplete="off"></label>
+            </div>
+            <p class="sub" id="produtos-info">Digite o SKU/EAN ou a descrição para consultar.</p>
+            <div class="tabela-rolagem"><table id="tabela-produtos">
+              <thead><tr><th>SKU</th><th>EAN</th><th>Descrição</th>
+                <th>Valor Unitário</th><th>Quantidade</th><th class="num">Subtotal</th><th></th></tr></thead>
               <tbody></tbody>
-              <tfoot><tr><th colspan="5">Total do pedido</th>
-                <th class="num" id="total-novo">—</th><th></th></tr></tfoot>
             </table></div>
           </div>
+        </div>
 
-          <div class="linha-acoes campo-largo">
-            <button type="submit" class="botao-primario">Criar pedido</button>
-            <button type="button" id="cancelar-novo">Cancelar</button>
+        <div id="sub-financeiro" hidden>
+          <div class="cartao">
+            <div class="cartao-topo"><h2>Financeiro</h2></div>
+            <div class="grade grade-2">
+              ${ui.campoSelect('Forma de Pagamento', 'forma_pagamento',
+                [{ valor: '', rotulo: 'Selecione' },
+                 { valor: 'boleto', rotulo: 'Boleto' },
+                 { valor: 'pix', rotulo: 'Pix' },
+                 { valor: 'transferencia', rotulo: 'Transferência' },
+                 { valor: 'cartao', rotulo: 'Cartão' },
+                 { valor: 'dinheiro', rotulo: 'Dinheiro' }], '')}
+              ${ui.campoTexto('Prazo', 'prazo', '', { placeholder: 'Ex.: 14/21/28 dias' })}
+              ${ui.campoTexto('Data e hora do agendamento', 'agendamento', '', { tipo: 'datetime-local' })}
+            </div>
           </div>
-        </form>
-      </div>`;
+        </div>
+
+        <div class="linha-acoes" style="margin-top:14px">
+          <button type="submit" class="botao-primario">Criar pedido</button>
+          <button type="button" id="cancelar-novo">Cancelar</button>
+        </div>
+      </form>`;
     const corpo = painel;
     const fechar = () => {
       painel.innerHTML = '';
       raiz.querySelector('#aba-novo').hidden = true;
       mostrarAba('pedidos');
     };
+
+    for (const b of corpo.querySelectorAll('#subabas .aba')) {
+      b.addEventListener('click', () => {
+        for (const x of corpo.querySelectorAll('#subabas .aba')) {
+          x.classList.toggle('aba-ativa', x === b);
+        }
+        for (const nome of ['dados', 'produtos', 'financeiro']) {
+          corpo.querySelector(`#sub-${nome}`).hidden = nome !== b.dataset.sub;
+        }
+      });
+    }
 
     // fornecedores para o campo de busca (código - razão social)
     const fornecedores = [];
@@ -441,7 +495,7 @@ export async function render(raiz, ctx) {
           <td class="num">${brl(i.valor_total)}</td>
           <td><button type="button" class="botao-pequeno botao-perigo"
                      data-remover-item="${idx}">×</button></td>
-        </tr>`).join('');
+        </tr>`).join('') || '<tr><td colspan="7">Nenhum item. Adicione pela aba Produtos.</td></tr>';
 
       for (const input of tbody.querySelectorAll('[data-campo]')) {
         input.addEventListener('input', () => {
@@ -470,6 +524,74 @@ export async function render(raiz, ctx) {
     });
     corpo.querySelector('#cancelar-novo').addEventListener('click', fechar);
 
+    // ------------------------------------------------- aba Produtos
+    const buscaSku = corpo.querySelector('#busca-sku');
+    const buscaDescricao = corpo.querySelector('#busca-descricao');
+    const tbodyProdutos = corpo.querySelector('#tabela-produtos tbody');
+    const infoProdutos = corpo.querySelector('#produtos-info');
+    let timerBusca = null;
+
+    async function consultarProdutos() {
+      const sku = buscaSku.value.trim();
+      const descricao = buscaDescricao.value.trim();
+      if (!sku && descricao.length < 3) {
+        tbodyProdutos.innerHTML = '';
+        infoProdutos.textContent = 'Digite o SKU/EAN ou a descrição para consultar.';
+        return;
+      }
+      infoProdutos.textContent = 'Consultando…';
+      let q = sb.from('produtos').select('sku, ean, descricao').limit(50);
+      if (sku) q = q.or(`sku.eq.${sku},ean.eq.${sku}`);
+      if (descricao) q = q.ilike('descricao', `%${descricao}%`);
+      const { data, error } = await q;
+      if (error) { infoProdutos.textContent = error.message; return; }
+      const produtos = data || [];
+      infoProdutos.textContent = produtos.length
+        ? `${produtos.length} produto(s) encontrado(s). Informe valor unitário e quantidade e clique em Adicionar.`
+        : 'Nenhum produto encontrado.';
+      tbodyProdutos.innerHTML = produtos.map((p, idx) => `
+        <tr data-i="${idx}">
+          <td class="mono">${ui.esc(p.sku || '')}</td>
+          <td class="mono">${ui.esc(p.ean || '')}</td>
+          <td>${ui.esc(p.descricao || '')}</td>
+          <td><input data-prod="valor" type="number" step="0.01" min="0" value="0" style="width:100px"></td>
+          <td><input data-prod="quantidade" type="number" step="0.001" min="0" value="1" style="width:80px"></td>
+          <td class="num" data-prod="subtotal">${brl(0)}</td>
+          <td><button type="button" class="botao-pequeno" data-adicionar="${idx}">Adicionar</button></td>
+        </tr>`).join('');
+
+      for (const tr of tbodyProdutos.querySelectorAll('tr[data-i]')) {
+        const atualizarSubtotal = () => {
+          const valor = Number(tr.querySelector('[data-prod="valor"]').value) || 0;
+          const qtd = Number(tr.querySelector('[data-prod="quantidade"]').value) || 0;
+          tr.querySelector('[data-prod="subtotal"]').textContent = brl(valor * qtd);
+        };
+        tr.querySelector('[data-prod="valor"]').addEventListener('input', atualizarSubtotal);
+        tr.querySelector('[data-prod="quantidade"]').addEventListener('input', atualizarSubtotal);
+      }
+      for (const b of tbodyProdutos.querySelectorAll('[data-adicionar]')) {
+        b.addEventListener('click', () => {
+          const p = produtos[Number(b.dataset.adicionar)];
+          const tr = b.closest('tr');
+          const valor = Number(tr.querySelector('[data-prod="valor"]').value) || 0;
+          const qtd = Number(tr.querySelector('[data-prod="quantidade"]').value) || 0;
+          if (qtd <= 0) { ui.toast('Informe a quantidade.', 'erro'); return; }
+          itens.push({
+            sku: p.sku, descricao: p.descricao, quantidade: qtd, unidade: 'UN',
+            valor_de_custo_do_fornecedor: valor,
+          });
+          desenharItens();
+          ui.toast(`${p.sku} - ${p.descricao} adicionado ao pedido.`);
+        });
+      }
+    }
+    for (const campo of [buscaSku, buscaDescricao]) {
+      campo.addEventListener('input', () => {
+        clearTimeout(timerBusca);
+        timerBusca = setTimeout(consultarProdutos, 400);
+      });
+    }
+
     corpo.querySelector('#form-novo').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const d = ui.dadosDoForm(ev.target);
@@ -478,8 +600,9 @@ export async function render(raiz, ctx) {
       const fornecedor = fornecedores.find((f) => String(f.codigo) === codigo)
         || fornecedores.find((f) => `${f.codigo} - ${f.razao_social}` === texto);
       if (!fornecedor) { ui.toast('Selecione um fornecedor da lista.', 'erro'); return; }
+      if (!d.loja_id) { ui.toast('Selecione a loja.', 'erro'); return; }
       const validos = itens.filter((i) => String(i.descricao || '').trim());
-      if (!validos.length) { ui.toast('Adicione pelo menos um item com descrição.', 'erro'); return; }
+      if (!validos.length) { ui.toast('Adicione pelo menos um item na aba Produtos.', 'erro'); return; }
 
       const botao = ev.target.querySelector('button[type="submit"]');
       botao.disabled = true;
@@ -495,6 +618,9 @@ export async function render(raiz, ctx) {
           observacao: d.observacao || null,
           criado_por: ctx.perfil?.id || null,
           loja_id: d.loja_id || null,
+          forma_pagamento: d.forma_pagamento || null,
+          prazo: d.prazo || null,
+          agendamento: d.agendamento ? new Date(d.agendamento).toISOString() : null,
         });
         const { error } = await sb.from('pedido_itens').insert(validos.map((i) => ({
           pedido_id: pedido.id,
