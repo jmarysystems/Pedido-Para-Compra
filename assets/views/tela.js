@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215k';
-import * as ui from '../ui.js?v=20261215k';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215l';
+import * as ui from '../ui.js?v=20261215l';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -423,7 +423,7 @@ export async function render(raiz, ctx) {
             <div style="margin-top:14px">
               <div class="cartao-topo" style="margin-bottom:8px">
                 <strong>Itens do pedido</strong>
-                <button type="button" class="botao-pequeno" id="add-item-novo">Adicionar item</button>
+                
               </div>
               <div class="tabela-rolagem"><table id="tabela-itens-novo">
                 <thead><tr><th>SKU</th><th>EAN</th><th>Código do Produto Por Fornecedor</th><th>Descrição</th><th>QTD Pedido</th>
@@ -526,10 +526,10 @@ export async function render(raiz, ctx) {
     function desenharItens() {
       tbody.innerHTML = itens.map((i, idx) => `
         <tr data-i="${idx}">
-          <td><input data-campo="sku" value="${ui.esc(i.sku || '')}" style="width:90px"></td>
-          <td><input data-campo="ean" value="${ui.esc(i.ean || '')}" style="width:120px"></td>
-          <td><input data-campo="codigo_produto_fornecedor" value="${ui.esc(i.codigo_produto_fornecedor || '')}" style="width:120px"></td>
-          <td><input data-campo="descricao" value="${ui.esc(i.descricao || '')}" style="min-width:220px"></td>
+          <td>${ui.esc(i.sku || '')}</td>
+          <td>${ui.esc(i.ean || '')}</td>
+          <td>${ui.esc(i.codigo_produto_fornecedor || '')}</td>
+          <td>${ui.esc(i.descricao || '')}</td>
           <td><input data-campo="quantidade" type="number" step="0.001"
                      value="${i.quantidade ?? ''}" style="width:80px"></td>
           <td><input data-campo="unidade" value="${ui.esc(i.unidade || 'UN')}" style="width:60px"></td>
@@ -561,10 +561,14 @@ export async function render(raiz, ctx) {
     }
     desenharItens();
 
-    corpo.querySelector('#add-item-novo').addEventListener('click', () => {
-      itens.push({ descricao: '', quantidade: 1, unidade: 'UN', valor_de_custo_do_fornecedor: 0 });
-      desenharItens();
-    });
+    if (itens.some((i) => !i.ean && i.sku)) {
+      sb.from('produtos').select('sku, ean')
+        .in('sku', itens.filter((i) => !i.ean).map((i) => i.sku)).then(({ data }) => {
+          const mapa = new Map((data || []).map((p) => [String(p.sku), p.ean]));
+          for (const i of itens) if (!i.ean) i.ean = mapa.get(String(i.sku)) || '';
+          desenharItens();
+        });
+    }
     corpo.querySelector('#cancelar-novo').addEventListener('click', fechar);
 
     // ------------------------------------------------- aba Produtos
