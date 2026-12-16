@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215h';
-import * as ui from '../ui.js?v=20261215h';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215i';
+import * as ui from '../ui.js?v=20261215i';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -581,12 +581,26 @@ export async function render(raiz, ctx) {
           ...r.produtos, codigo_produto_fornecedor: r.codigo_fornecedor,
         }));
       } else {
-        let q = sb.from('produtos').select('sku, ean, descricao').limit(50);
-        if (sku) q = q.or(`sku.eq.${sku},ean.eq.${sku}`);
-        if (descricao) q = q.ilike('descricao', `%${descricao}%`);
-        const { data, error } = await q;
-        if (error) { infoProdutos.textContent = error.message; return; }
-        produtos = data || [];
+        if (sku) {
+          const { data, error } = await sb.from('produtos')
+            .select('sku, ean, descricao').or(`sku.eq.${sku},ean.eq.${sku}`).limit(50);
+          if (error) { infoProdutos.textContent = error.message; return; }
+          produtos = data || [];
+        } else {
+          // descrição: primeiro os que começam com o termo, depois palavra inteira
+          const [inicio, meio] = await Promise.all([
+            sb.from('produtos').select('sku, ean, descricao')
+              .ilike('descricao', `${descricao}%`).order('descricao').limit(50),
+            sb.from('produtos').select('sku, ean, descricao')
+              .ilike('descricao', `% ${descricao}%`).order('descricao').limit(50),
+          ]);
+          if (inicio.error || meio.error) {
+            infoProdutos.textContent = (inicio.error || meio.error).message; return;
+          }
+          const vistos = new Set();
+          produtos = [...(inicio.data || []), ...(meio.data || [])]
+            .filter((p) => !vistos.has(p.sku) && vistos.add(p.sku)).slice(0, 50);
+        }
       }
       infoProdutos.textContent = produtos.length
         ? `${produtos.length} produto(s) encontrado(s). Informe valor unitário e quantidade e clique em Adicionar.`
