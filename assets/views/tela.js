@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215n';
-import * as ui from '../ui.js?v=20261215n';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261215o';
+import * as ui from '../ui.js?v=20261215o';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -879,28 +879,7 @@ footer { margin-top: 24px; font-size: 12px; color: #555; }
 <td class="num">${brl(total)}</td></tr></tfoot></table>
 <footer>Ordem de Compra Nº ${ui.esc(numeroExibido)} - Claeck Supermercados</footer>
 </div></body></html>`;
-      const { data: cfg, error: erroCfg } = await sb.from('config_publicacao')
-        .select('github_token').eq('id', 1).maybeSingle();
-      if (erroCfg || !cfg?.github_token) throw new Error('Token de publicação não configurado.');
-      const nome = `ordem-compra-${numeroExibido}.html`;
-      const api = `https://api.github.com/repos/jmarysystems/temporario/contents/${nome}`;
-      const cab = { Authorization: `Bearer ${cfg.github_token}`,
-        Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-      const existente = await fetch(api, { headers: cab });
-      const sha = existente.ok ? (await existente.json()).sha : undefined;
-      const bytes = new TextEncoder().encode(html);
-      let binario = '';
-      for (let k = 0; k < bytes.length; k += 8192) {
-        binario += String.fromCharCode.apply(null, bytes.subarray(k, k + 8192));
-      }
-      const resp = await fetch(api, { method: 'PUT', headers: cab,
-        body: JSON.stringify({ message: `Ordem de compra ${numeroExibido}`,
-          content: btoa(binario), ...(sha ? { sha } : {}) }) });
-      if (!resp.ok) throw new Error(`GitHub ${resp.status}`);
-      const url = `https://www.jmarysystems.com.br/temporario/${nome}`;
-      await atualizar('pedidos_gerados', p.id, { link_pedido: url });
-      p.link_pedido = url;
-      ui.toast('Pedido publicado e link salvo.');
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
       window.open(url, '_blank');
     } catch (e) {
       ui.toast(e.message || 'Não foi possível gerar o pedido.', 'erro');
