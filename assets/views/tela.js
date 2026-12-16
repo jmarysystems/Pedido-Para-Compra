@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261216a';
-import * as ui from '../ui.js?v=20261216a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261216b';
+import * as ui from '../ui.js?v=20261216b';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -65,6 +65,8 @@ export async function render(raiz, ctx) {
           <input type="search" id="busca-codigo-fornecedor-lista" placeholder="Ex.: 13406 ou 59.795.061" autocomplete="off"></label>
         <label class="campo"><span>Descrição do fornecedor</span>
           <input type="search" id="busca-descricao-fornecedor" autocomplete="off"></label>
+        <label class="campo"><span>Data</span>
+          <input type="date" id="busca-data"></label>
       </div>
     </div>
 
@@ -100,6 +102,7 @@ export async function render(raiz, ctx) {
     codigoAuxiliar: raiz.querySelector('#busca-codigo-auxiliar'),
     codigoFornecedor: raiz.querySelector('#busca-codigo-fornecedor-lista'),
     descricaoFornecedor: raiz.querySelector('#busca-descricao-fornecedor'),
+    data: raiz.querySelector('#busca-data'),
   };
   const normalizar = (t) => String(t || '').normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -115,7 +118,10 @@ export async function render(raiz, ctx) {
 
   function cartao(p) {
     const itens = p.pedido_itens || [];
-    const fornecedor = p.fornecedores?.razao_social || '—';
+    const codigoFornecedor = p.fornecedores?.codigo_fornecedor;
+    const fornecedor = codigoFornecedor
+      ? `${codigoFornecedor} - ${p.fornecedores?.razao_social || '—'}`
+      : (p.fornecedores?.razao_social || '—');
     const marcado = selecionado && selecionado.id === p.id;
 
     return `
@@ -156,7 +162,8 @@ export async function render(raiz, ctx) {
     const codigoFornecedor = normalizar(buscas.codigoFornecedor.value);
     const codigoFornecedorDigitos = soDigitos(buscas.codigoFornecedor.value);
     const descricaoFornecedor = normalizar(buscas.descricaoFornecedor.value);
-    const filtrando = numero || codigoAuxiliar || codigoFornecedor || descricaoFornecedor;
+    const data = buscas.data.value;
+    const filtrando = numero || codigoAuxiliar || codigoFornecedor || descricaoFornecedor || data;
     const visiveis = pedidos.filter((p) => {
       const f = p.fornecedores || {};
       if (numero && !normalizar(p.numero).includes(numero)) return false;
@@ -168,6 +175,7 @@ export async function render(raiz, ctx) {
       if (descricaoFornecedor
         && !normalizar(f.razao_social).includes(descricaoFornecedor)
         && !normalizar(f.nome_fantasia).includes(descricaoFornecedor)) return false;
+      if (data && String(p.data_pedido || p.criado_em || '').slice(0, 10) !== data) return false;
       return true;
     });
 
