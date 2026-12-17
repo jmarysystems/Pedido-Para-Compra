@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261216d';
-import * as ui from '../ui.js?v=20261216d';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261216e';
+import * as ui from '../ui.js?v=20261216e';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -899,10 +899,10 @@ export async function render(raiz, ctx) {
         p.prazo].filter(Boolean).join(' ');
       const linhas = itens.map((i, n) => {
         const pct = total ? Math.round((Number(i.valor_total) || 0) / total * 100) : 0;
-        const cods = [i.codigo_produto_fornecedor, eanPorSku.get(String(i.sku)), i.sku]
-          .filter(Boolean).map((x) => ui.esc(x)).join('<br>');
         return `<tr><td class="pc" style="text-align:center">${n + 1}</td>
-<td><span class="cod">${cods}</span></td>
+<td><span class="cod">${ui.esc(i.sku || '')}</span></td>
+<td><span class="cod">${ui.esc(eanPorSku.get(String(i.sku)) || '')}</span></td>
+<td><span class="cod">${ui.esc(i.codigo_produto_fornecedor || '')}</span></td>
 <td>${ui.esc(i.descricao || '')}</td>
 <td>${ui.esc(i.tipo || 'COMPRA')}</td>
 <td>${ui.esc(i.unidade || 'UN')}</td>
@@ -921,7 +921,7 @@ export async function render(raiz, ctx) {
 body{margin:0;background:#e9edf4;color:var(--tx);font:14px/1.4 "Segoe UI",Roboto,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bar{position:sticky;top:0;z-index:5;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:10px;background:var(--az2)}
 .bar button{border:0;border-radius:6px;padding:8px 14px;font:600 13px "Segoe UI",Arial,sans-serif;cursor:pointer;background:var(--vd);color:#fff}
-.sheet{max-width:210mm;margin:16px auto;background:#fff;box-shadow:0 2px 14px rgba(20,30,60,.15);padding:10mm 11mm}
+.sheet{max-width:297mm;margin:16px auto;background:#fff;box-shadow:0 2px 14px rgba(20,30,60,.15);padding:8mm 10mm}
 header{display:grid;grid-template-columns:1fr 1.6fr auto;gap:14px;align-items:center;padding-bottom:8px;border-bottom:3px solid var(--az)}
 .logo b{display:block;font:800 30px/1 Georgia,serif;color:var(--az)}
 .logo span{display:block;margin-top:4px;font-weight:700;font-size:10.5px;letter-spacing:.3em;color:var(--vd)}
@@ -956,7 +956,7 @@ td.pc{color:var(--mu);text-align:right;white-space:nowrap;padding-right:6px}
 .ass{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:40px;text-align:center;font-size:11.5px;color:var(--mu)}
 .ass div{border-top:1px solid var(--tx);padding-top:4px}
 @media(max-width:700px){.sheet{padding:14px}.c3,.c4,.c5,.c6,.c8{grid-column:span 12}.bot,header{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
-@media print{@page{size:A4;margin:8mm}body{background:#fff}.bar{display:none!important}.sheet{box-shadow:none;margin:0;padding:0;max-width:none}
+@media print{@page{size:A4 landscape;margin:8mm}body{background:#fff}.bar{display:none!important}.sheet{box-shadow:none;margin:0;padding:0;max-width:none}
 input,textarea{border:0!important;padding:1px 0!important;background:transparent!important;appearance:none;-webkit-appearance:none}
 tr{break-inside:avoid}}
 </style></head><body>
@@ -986,7 +986,7 @@ tr{break-inside:avoid}}
 </div>
 <h2>ITENS DO PEDIDO</h2>
 <table>
-<thead><tr><th style="width:26px">#</th><th style="width:110px">Código / EAN</th><th>Descrição do produto</th><th style="width:62px">TIPO</th><th style="width:44px">Und</th><th class="r" style="width:56px">Qtde</th><th class="r" style="width:84px">Unit. (R$)</th><th class="r" style="width:96px">Total (R$)</th><th class="r" style="width:52px">% pedido</th></tr></thead>
+<thead><tr><th style="width:26px">#</th><th style="width:70px">SKU</th><th style="width:115px">EAN</th><th style="width:130px">CÓDIGO INTERNO FORNECEDOR</th><th>Descrição do produto</th><th style="width:62px">TIPO</th><th style="width:44px">Und</th><th class="r" style="width:56px">Qtde</th><th class="r" style="width:84px">Unit. (R$)</th><th class="r" style="width:96px">Total (R$)</th><th class="r" style="width:52px">% pedido</th></tr></thead>
 <tbody>${linhas}</tbody>
 </table>
 <div class="bot">
