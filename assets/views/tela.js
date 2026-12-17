@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261216e';
-import * as ui from '../ui.js?v=20261216e';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217a';
+import * as ui from '../ui.js?v=20261217a';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -134,6 +134,7 @@ export async function render(raiz, ctx) {
             <div>
               <h2 style="display:flex;align-items:center;gap:10px">
                 ${ui.esc(p.numero)}
+                <span class="badge">${p.codigo_auxiliar ? ui.esc(p.codigo_auxiliar) : 'auxiliar não gerado'}</span>
                 <span class="badge">${ui.esc(BADGE[p.status] || p.status || '—')}</span>
                 <span class="badge ${badgeRecebimento(p.recebimento)}">
                   ${rotuloRecebimento(p.recebimento)}</span>
@@ -414,6 +415,8 @@ export async function render(raiz, ctx) {
         <button type="button" class="aba aba-ativa" data-sub="dados">Dados Básicos</button>
         <button type="button" class="aba" data-sub="produtos">Produtos</button>
         <button type="button" class="aba" data-sub="financeiro">Financeiro</button>
+        <button type="button" class="aba" data-sub="arquivo">Arquivo</button>
+        <button type="button" class="aba" data-sub="agendamento">Agendamento</button>
       </div>
       <form id="form-novo">
         <div id="sub-dados">
@@ -505,6 +508,46 @@ export async function render(raiz, ctx) {
           </div>
         </div>
 
+        <div id="sub-arquivo" hidden>
+          <div class="cartao">
+            <div class="cartao-topo"><h2>Arquivo</h2></div>
+            <div class="grade grade-2">
+              <label class="campo" style="grid-column:1 / 4"><span>PDF do Vendedor</span>
+                <input name="pdf_vendedor" value="${ui.esc(pedidoEditar?.pdf_vendedor || '')}"
+                  placeholder="Endereço do PDF do vendedor"></label>
+            </div>
+          </div>
+        </div>
+
+        <div id="sub-agendamento" hidden>
+          <div class="cartao">
+            <div class="cartao-topo"><h2>Agendamento</h2></div>
+            <p class="sub">Escolha a data, veja o dia da semana e selecione um horário livre.</p>
+            <input type="hidden" name="agendamento_data" value="${ui.esc(pedidoEditar?.agendamento_data || '')}">
+            <input type="hidden" name="agendamento_hora" value="${ui.esc(pedidoEditar?.agendamento_hora || '')}">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px" id="agenda-grid">
+              <div>
+                <h3>1. Data</h3>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+                  <button type="button" class="botao-pequeno" id="agenda-prev" aria-label="Mês anterior">‹</button>
+                  <strong id="agenda-mes" style="text-transform:capitalize"></strong>
+                  <button type="button" class="botao-pequeno" id="agenda-next" aria-label="Próximo mês">›</button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;color:#5b6577;font-size:.8rem">
+                  <span>dom</span><span>seg</span><span>ter</span><span>qua</span><span>qui</span><span>sex</span><span>sáb</span>
+                </div>
+                <div id="agenda-days" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px"></div>
+              </div>
+              <div>
+                <h3>2. Horário</h3>
+                <p id="agenda-seldate" style="font-size:1.25rem;font-weight:800;text-transform:capitalize">Selecione uma data</p>
+                <div id="agenda-slots" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px"></div>
+                <p class="sub" id="agenda-msg"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="linha-acoes" style="margin-top:14px">
           <button type="submit" class="botao-primario">${pedidoEditar ? 'Salvar pedido' : 'Criar pedido'}</button>
           <button type="button" id="cancelar-novo">Cancelar</button>
@@ -522,11 +565,71 @@ export async function render(raiz, ctx) {
         for (const x of corpo.querySelectorAll('#subabas .aba')) {
           x.classList.toggle('aba-ativa', x === b);
         }
-        for (const nome of ['dados', 'produtos', 'financeiro']) {
+        for (const nome of ['dados', 'produtos', 'financeiro', 'arquivo', 'agendamento']) {
           corpo.querySelector(`#sub-${nome}`).hidden = nome !== b.dataset.sub;
         }
       });
     }
+
+    // Agendamento: calendário e horários no modelo Agendamento_de_dia__data_e_hora.html
+    (() => {
+      const HORAS = [];
+      for (let h = 8; h < 18; h++) { HORAS.push(String(h).padStart(2,'0')+':00'); HORAS.push(String(h).padStart(2,'0')+':30'); }
+      const hojeD = new Date(); hojeD.setHours(0,0,0,0);
+      const inpData = corpo.querySelector('[name="agendamento_data"]');
+      const inpHora = corpo.querySelector('[name="agendamento_hora"]');
+      let dataSel = inpData.value || null;
+      let horaSel = inpHora.value || null;
+      let vis = dataSel ? new Date(+dataSel.slice(0,4), +dataSel.slice(5,7)-1, 1)
+                        : new Date(hojeD.getFullYear(), hojeD.getMonth(), 1);
+      const iso = (d) => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      const fmt = (k) => { const p=k.split('-'); return new Date(+p[0],p[1]-1,+p[2])
+        .toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}); };
+      function renderAgenda() {
+        corpo.querySelector('#agenda-mes').textContent =
+          vis.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+        const box = corpo.querySelector('#agenda-days'); box.innerHTML = '';
+        for (let i=0;i<vis.getDay();i++) box.appendChild(document.createElement('span'));
+        const n = new Date(vis.getFullYear(), vis.getMonth()+1, 0).getDate();
+        for (let d=1; d<=n; d++) {
+          const dt = new Date(vis.getFullYear(), vis.getMonth(), d), k = iso(dt);
+          const b = document.createElement('button');
+          b.type='button'; b.textContent=d;
+          b.style.cssText='aspect-ratio:1;border:0;background:none;border-radius:8px;font-weight:600;cursor:pointer';
+          if ((dt<hojeD || dt.getDay()===0) && k!==dataSel) { b.disabled=true; b.style.opacity='.4'; }
+          if (+dt===+hojeD) b.style.boxShadow='inset 0 0 0 2px #d7dde7';
+          if (k===dataSel) { b.style.background='#f2a900'; b.style.color='#14213d'; }
+          b.addEventListener('click', () => { dataSel=k; horaSel=null; inpData.value=k; inpHora.value=''; renderAgenda(); });
+          box.appendChild(b);
+        }
+        corpo.querySelector('#agenda-seldate').textContent = dataSel ? fmt(dataSel) : 'Selecione uma data';
+        const slots = corpo.querySelector('#agenda-slots'); slots.innerHTML='';
+        if (dataSel) {
+          const agora = new Date(), ehHoje = dataSel===iso(hojeD);
+          for (const h of HORAS) {
+            const b=document.createElement('button');
+            b.type='button'; b.textContent=h;
+            b.style.cssText='border:1px solid #d7dde7;background:none;border-radius:8px;padding:8px 0;font-weight:600;cursor:pointer';
+            if (h===horaSel) { b.style.background='#f2a900'; b.style.color='#14213d'; b.style.borderColor='#f2a900'; }
+            if (ehHoje) { const p=h.split(':');
+              if ((+p[0]*60+ +p[1]) <= agora.getHours()*60+agora.getMinutes() && h!==horaSel) {
+                b.disabled=true; b.style.textDecoration='line-through'; b.style.opacity='.5'; } }
+            b.addEventListener('click', () => { horaSel=h; inpHora.value=h; renderAgenda(); });
+            slots.appendChild(b);
+          }
+        }
+        corpo.querySelector('#agenda-msg').textContent =
+          (dataSel && horaSel) ? `Agendado para ${fmt(dataSel)} às ${horaSel}.` : '';
+      }
+      corpo.querySelector('#agenda-prev').addEventListener('click', () => {
+        const p=new Date(vis.getFullYear(),vis.getMonth()-1,1);
+        if (p>=new Date(hojeD.getFullYear(),hojeD.getMonth(),1) || (dataSel && p<=vis)) { vis=p; renderAgenda(); }
+      });
+      corpo.querySelector('#agenda-next').addEventListener('click', () => {
+        vis=new Date(vis.getFullYear(),vis.getMonth()+1,1); renderAgenda();
+      });
+      renderAgenda();
+    })();
 
     // fornecedores para o campo de busca (código - razão social)
     const fornecedores = [];
@@ -756,6 +859,9 @@ export async function render(raiz, ctx) {
           codigo_auxiliar: d.codigo_auxiliar || null,
           numero_pedido_fornecedor: d.numero_pedido_fornecedor || null,
           link_pedido: d.link_pedido || null,
+          pdf_vendedor: d.pdf_vendedor || null,
+          agendamento_data: d.agendamento_data || null,
+          agendamento_hora: d.agendamento_hora || null,
         };
         let pedido;
         if (pedidoEditar) {
