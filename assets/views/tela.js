@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261216c';
-import * as ui from '../ui.js?v=20261216c';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261216d';
+import * as ui from '../ui.js?v=20261216d';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -872,69 +872,136 @@ export async function render(raiz, ctx) {
       const { data: prods } = await sb.from('produtos').select('sku, ean')
         .in('sku', itens.map((i) => i.sku).filter(Boolean));
       const eanPorSku = new Map((prods || []).map((x) => [String(x.sku), x.ean]));
+      let loja = {};
+      if (p.loja_id) {
+        const { data } = await sb.from('arm_lojas')
+          .select('nome, cnpj_cpf, nome_endereco, numero, bairro, cidade, sigla_estado, cep')
+          .eq('id', p.loja_id).maybeSingle();
+        loja = data || {};
+      }
       const total = itens.reduce((a, i) => a + (Number(i.valor_total) || 0), 0);
       const totalUn = itens.reduce((a, i) => a + (Number(i.quantidade) || 0), 0);
       const numeroExibido = p.codigo_auxiliar || p.numero;
-      const linhas = itens.map((i) => `<tr>
-<td>${ui.esc(i.codigo_produto_fornecedor || '')}</td>
-<td>${ui.esc(eanPorSku.get(String(i.sku)) || '')}</td>
-<td>${ui.esc(i.sku || '')}</td>
-<td class="desc">${ui.esc(i.descricao || '')}</td>
+      const fmtCnpj = (v) => {
+        const d = String(v || '').replace(/\D/g, '');
+        if (d.length === 14) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
+        if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+        return v || '';
+      };
+      const forn = p.fornecedores?.codigo_fornecedor
+        ? `${p.fornecedores.codigo_fornecedor} - ${p.fornecedores.razao_social || ''}`
+        : (p.fornecedores?.razao_social || '');
+      const endereco = [loja.nome_endereco, loja.numero, loja.bairro,
+        loja.cidade && loja.sigla_estado ? `${loja.cidade} - ${loja.sigla_estado}` : loja.cidade,
+        loja.cep].filter(Boolean).join(', ');
+      const forma = [p.forma_pagamento
+        ? p.forma_pagamento.charAt(0).toUpperCase() + p.forma_pagamento.slice(1) : '',
+        p.prazo].filter(Boolean).join(' ');
+      const linhas = itens.map((i, n) => {
+        const pct = total ? Math.round((Number(i.valor_total) || 0) / total * 100) : 0;
+        const cods = [i.codigo_produto_fornecedor, eanPorSku.get(String(i.sku)), i.sku]
+          .filter(Boolean).map((x) => ui.esc(x)).join('<br>');
+        return `<tr><td class="pc" style="text-align:center">${n + 1}</td>
+<td><span class="cod">${cods}</span></td>
+<td>${ui.esc(i.descricao || '')}</td>
 <td>${ui.esc(i.tipo || 'COMPRA')}</td>
-<td>${ui.esc(i.unidade || 'UN')} ${num(i.quantidade)}</td>
-<td>${brl(i.valor_de_custo_do_fornecedor)}</td>
-<td>${brl(i.valor_total)}</td></tr>`).join('');
+<td>${ui.esc(i.unidade || 'UN')}</td>
+<td class="r">${num(i.quantidade)}</td>
+<td class="r">${brl(i.valor_de_custo_do_fornecedor)}</td>
+<td class="t">${brl(i.valor_total)}</td>
+<td class="pc">${pct}%</td></tr>`;
+      }).join('');
       const html = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ordem de Compra Nº ${ui.esc(numeroExibido)} - Claeck Supermercados</title>
+<title>Pedido de Compra Nº ${ui.esc(numeroExibido)} - Claeck Supermercados</title>
 <style>
-* { box-sizing: border-box; }
-body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #111; }
-.wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
-header { background: #000; color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 18px; }
-.logo { background: #fff; color: #1a3a8a; font-weight: bold; font-size: 22px; line-height: 1.05; padding: 10px 14px; text-align: center; border-radius: 4px; white-space: nowrap; }
-.logo small { display: block; font-size: 11px; letter-spacing: 2px; color: #1a7a3a; }
-header h1 { margin: 0; font-size: 24px; letter-spacing: 1px; }
-.info { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #000; margin-top: 12px; }
-.info div { padding: 10px 14px; border-bottom: 1px solid #999; }
-.info div b { display: block; font-size: 12px; color: #444; }
-.info div span { font-size: 16px; font-weight: bold; }
-.meta { display: flex; gap: 12px; margin-top: 12px; }
-.meta .box { border: 2px solid #000; padding: 8px 14px; }
-.meta .box b { display: block; font-size: 12px; color: #444; }
-.meta .box span { font-size: 18px; font-weight: bold; }
-table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
-th { background: #000; color: #fff; padding: 8px 6px; text-align: left; font-size: 12px; }
-th.sub { background: #f5e6b8; color: #000; }
-td { border: 1px solid #999; padding: 7px 6px; vertical-align: top; }
-td.num { text-align: right; }
-tfoot td { font-weight: bold; background: #f5e6b8; }
-footer { margin-top: 24px; font-size: 12px; color: #555; }
-</style></head><body><div class="wrap">
-<header><div class="logo">Claeck<small>SUPERMERCADOS</small></div>
-<h1>PEDIDO DE COMPRA CLAECK SUPERMERCADOS</h1></header>
-<div class="info">
-<div><b>LOJA</b><span>${ui.esc(p.loja_id ? nomeLoja(p.loja_id) : '')}</span></div>
-<div><b>FORNECEDOR</b><span>${ui.esc(p.fornecedores?.razao_social || '')}</span></div>
-<div><b>FORMA DE PAGAMENTO</b><span>${ui.esc([p.forma_pagamento, p.prazo].filter(Boolean).join(' - '))}</span></div>
-<div><b>OBS. GERAIS</b><span>${ui.esc(p.observacao || '')}</span></div>
+:root{--az:#16408f;--az2:#0e2c68;--vd:#1f8a4c;--tx:#1b2433;--mu:#6a7487;--ln:#d5dbe6;--zb:#f1f4f9}
+*{box-sizing:border-box}
+body{margin:0;background:#e9edf4;color:var(--tx);font:14px/1.4 "Segoe UI",Roboto,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{position:sticky;top:0;z-index:5;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:10px;background:var(--az2)}
+.bar button{border:0;border-radius:6px;padding:8px 14px;font:600 13px "Segoe UI",Arial,sans-serif;cursor:pointer;background:var(--vd);color:#fff}
+.sheet{max-width:210mm;margin:16px auto;background:#fff;box-shadow:0 2px 14px rgba(20,30,60,.15);padding:10mm 11mm}
+header{display:grid;grid-template-columns:1fr 1.6fr auto;gap:14px;align-items:center;padding-bottom:8px;border-bottom:3px solid var(--az)}
+.logo b{display:block;font:800 30px/1 Georgia,serif;color:var(--az)}
+.logo span{display:block;margin-top:4px;font-weight:700;font-size:10.5px;letter-spacing:.3em;color:var(--vd)}
+.tt{text-align:center}
+.tt h1{margin:0;font:700 22px Georgia,serif;letter-spacing:.16em;color:var(--az2)}
+.tt div{margin-top:4px;font-size:13px;color:var(--mu);display:flex;gap:8px;justify-content:center;align-items:center}
+.tt input{width:auto}
+.num{border:2px solid var(--az);border-radius:8px;overflow:hidden;min-width:150px;text-align:center}
+.num small{display:block;background:var(--az);color:#fff;padding:3px;font-size:11px}
+.num input{border:0;text-align:center;font:800 26px Georgia,serif;color:var(--az2);padding:4px;width:100%}
+h2{margin:12px 0 6px;padding:5px 10px;background:var(--zb);border-left:4px solid var(--vd);font-size:12px;letter-spacing:.06em;color:var(--az2)}
+.g{display:grid;gap:8px 12px;grid-template-columns:repeat(12,1fr)}
+.f{display:flex;flex-direction:column;gap:2px;min-width:0}
+.f label{font-size:11px;color:var(--mu)}
+input,textarea{width:100%;border:1px solid var(--ln);border-radius:4px;padding:6px 8px;font:inherit;background:#fff;color:var(--tx)}
+textarea{resize:none;min-height:70px}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c8{grid-column:span 8}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{background:var(--az);color:#fff;text-align:left;padding:8px 5px;font-weight:600}
+th.r,td.r{text-align:right}
+td{border-bottom:1px solid var(--ln);padding:5px;vertical-align:top}
+tbody tr:nth-child(even){background:var(--zb)}
+td .cod{font-size:11px;color:var(--mu);white-space:nowrap}
+td.t{font-weight:600;text-align:right;white-space:nowrap}
+td.pc{color:var(--mu);text-align:right;white-space:nowrap;padding-right:6px}
+.bot{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-top:12px;align-items:start}
+.tot{border:2px solid var(--az);border-radius:8px;overflow:hidden}
+.tot div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--ln)}
+.tot input{width:110px;text-align:right}
+.tot .gt{background:var(--az);color:#fff;border:0;font-size:12px}
+.tot .gt b{font:800 23px Georgia,serif}
+.ass{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:40px;text-align:center;font-size:11.5px;color:var(--mu)}
+.ass div{border-top:1px solid var(--tx);padding-top:4px}
+@media(max-width:700px){.sheet{padding:14px}.c3,.c4,.c5,.c6,.c8{grid-column:span 12}.bot,header{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
+@media print{@page{size:A4;margin:8mm}body{background:#fff}.bar{display:none!important}.sheet{box-shadow:none;margin:0;padding:0;max-width:none}
+input,textarea{border:0!important;padding:1px 0!important;background:transparent!important;appearance:none;-webkit-appearance:none}
+tr{break-inside:avoid}}
+</style></head><body>
+<div class="bar"><button onclick="window.print()">Imprimir / Salvar PDF</button></div>
+<main class="sheet">
+<header>
+<div class="logo"><b>Claeck</b><span>SUPERMERCADOS</span></div>
+<div class="tt"><h1>PEDIDO DE COMPRA</h1><div><label>Data do pedido</label><input value="${ui.dataBR(p.data_pedido)}" readonly></div></div>
+<div class="num"><small>Nº PEDIDO</small><input value="${ui.esc(numeroExibido)}" readonly aria-label="Número do pedido"></div>
+</header>
+<h2>DADOS DO FORNECEDOR</h2>
+<div class="g">
+<div class="f c6"><label>Razão social</label><input value="${ui.esc(forn)}" readonly></div>
+<div class="f c3"><label>CNPJ</label><input value="${ui.esc(fmtCnpj(p.fornecedores?.cnpj_cpf))}" readonly></div>
+<div class="f c3"><label>Nº da cotação / proposta</label><input value="${ui.esc(p.numero_pedido_fornecedor || '')}" readonly></div>
 </div>
-<div class="meta">
-<div class="box"><b>DATA PEDIDO</b><span>${ui.dataBR(p.data_pedido)}</span></div>
-<div class="box"><b>Nº PEDIDO</b><span>${ui.esc(numeroExibido)}</span></div>
+<h2>DADOS DA LOJA (ENTREGA)</h2>
+<div class="g">
+<div class="f c4"><label>Loja</label><input value="${ui.esc(loja.nome || (p.loja_id ? nomeLoja(p.loja_id) : ''))}" readonly></div>
+<div class="f c3"><label>CNPJ</label><input value="${ui.esc(fmtCnpj(loja.cnpj_cpf))}" readonly></div>
+<div class="f c5"><label>Endereço de entrega</label><input value="${ui.esc(endereco)}" readonly></div>
 </div>
-<table><thead>
-<tr><th colspan="3">CÓDIGOS</th><th rowspan="2">DESCRIÇÃO DO PRODUTO</th>
-<th rowspan="2">TIPO</th><th rowspan="2">UNIDADE / QUANTIDADE</th><th rowspan="2">CUSTO COM IMPOSTO</th>
-<th rowspan="2">TOTAL</th></tr>
-<tr><th class="sub">CÓDIGO INTERNO FORNECEDOR</th><th class="sub">EAN</th>
-<th class="sub">CÓDIGO INTERNO CLAECK</th></tr>
-</thead><tbody>${linhas}</tbody>
-<tfoot><tr><td colspan="5">TOTAL</td><td>${num(totalUn)} unidades</td><td></td>
-<td class="num">${brl(total)}</td></tr></tfoot></table>
-<footer>Ordem de Compra Nº ${ui.esc(numeroExibido)} - Claeck Supermercados</footer>
-</div></body></html>`;
+<h2>CONDIÇÕES COMERCIAIS</h2>
+<div class="g">
+<div class="f c4"><label>Forma de pagamento</label><input value="${ui.esc(forma)}" readonly></div>
+<div class="f c8"><label>Observações</label><input value="${ui.esc(p.observacao || '')}" readonly></div>
+</div>
+<h2>ITENS DO PEDIDO</h2>
+<table>
+<thead><tr><th style="width:26px">#</th><th style="width:110px">Código / EAN</th><th>Descrição do produto</th><th style="width:62px">TIPO</th><th style="width:44px">Und</th><th class="r" style="width:56px">Qtde</th><th class="r" style="width:84px">Unit. (R$)</th><th class="r" style="width:96px">Total (R$)</th><th class="r" style="width:52px">% pedido</th></tr></thead>
+<tbody>${linhas}</tbody>
+</table>
+<div class="bot">
+<div class="f"><label>Observações gerais</label><textarea rows="4" readonly>Informar o número do pedido na nota fiscal. Mercadoria sujeita à conferência no recebimento.</textarea></div>
+<div class="tot">
+<div><span>Itens / volume</span><b>${itens.length} ${itens.length === 1 ? 'item' : 'itens'} · ${num(totalUn)} un</b></div>
+<div><span>Subtotal</span><b>${brl(total)}</b></div>
+<div><span>Desconto geral (R$)</span><input value="0" readonly aria-label="Desconto geral"></div>
+<div><span>Frete / outras despesas (R$)</span><input value="0" readonly aria-label="Frete"></div>
+<div class="gt"><span>VALOR TOTAL DO PEDIDO</span><b>${brl(total)}</b></div>
+</div>
+</div>
+<div class="ass"><div>Comprador</div><div>Aprovação / Gerência</div><div>De acordo do fornecedor</div></div>
+</main>
+</body></html>`;
       const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
       window.open(url, '_blank');
     } catch (e) {
