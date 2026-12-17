@@ -1,6 +1,6 @@
 // Dashboard dos pedidos de compra.
-import { rpc } from '../api.js?v=20261216e';
-import * as ui from '../ui.js?v=20261216e';
+import { rpc } from '../api.js?v=20261217a';
+import * as ui from '../ui.js?v=20261217a';
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
