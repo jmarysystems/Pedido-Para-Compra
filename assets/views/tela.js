@@ -1,6 +1,6 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217a';
-import * as ui from '../ui.js?v=20261217a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261217b';
+import * as ui from '../ui.js?v=20261217b';
 
 const BADGE = {
   gerado: 'Gerado', enviado: 'Enviado', recebido: 'Recebido', cancelado: 'Cancelado',
@@ -27,6 +27,10 @@ const LOJAS = [
   { valor: 'e7b34df9-e875-416b-af68-3d63ef3302f2', rotulo: 'LOJA 04 - ARACAPÉ' },
 ];
 const nomeLoja = (id) => (LOJAS.find((l) => l.valor === id) || {}).rotulo || '';
+
+// Campo uuid vazio/inválido (ex.: a string "undefined") vira null, nunca vai ao banco.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidOuNull = (v) => (typeof v === 'string' && UUID_RE.test(v.trim()) ? v.trim() : null);
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -396,6 +400,8 @@ export async function render(raiz, ctx) {
 
   // ------------------------------------------------------------- novo
   async function modalNovo(pedidoEditar = null) {
+    // Só é edição com um pedido de verdade (id uuid); qualquer outra coisa é novo.
+    if (!pedidoEditar || !uuidOuNull(pedidoEditar.id)) pedidoEditar = null;
     const ano = new Date().getFullYear();
     const maior = pedidos.reduce((m, p) => {
       const n = Number(String(p.numero || '').split('-').pop()) || 0;
@@ -892,7 +898,7 @@ export async function render(raiz, ctx) {
     });
   }
 
-  raiz.querySelector('#novo-pedido')?.addEventListener('click', modalNovo);
+  raiz.querySelector('#novo-pedido')?.addEventListener('click', () => modalNovo());
 
   // ------------------------------------------------------------- ações
   raiz.querySelector('#editar')?.addEventListener('click', () => {
