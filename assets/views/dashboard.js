@@ -1,5 +1,5 @@
 // Dashboard dos pedidos de compra.
-import { rpc } from '../api.js?v=20261218a';
+import { rpc, listar } from '../api.js?v=20261218a';
 import * as ui from '../ui.js?v=20261218a';
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -12,8 +12,30 @@ function barra(valor, maximo) {
 export async function render(raiz, ctx) {
   ctx.setTitulo('Dashboard');
 
-  const d = await rpc('pedido_dashboard');
-  const { totais, por_estabelecimento: est, por_fornecedor: forn, por_categoria: cat } = d;
+  const [d, pedidos] = await Promise.all([
+    rpc('pedido_dashboard'),
+    listar('pedidos_gerados', { select: 'loja_id, valor_total, recebido, recebimento, status' }),
+  ]);
+  const { totais, por_fornecedor: forn, por_categoria: cat } = d;
+  // A RPC agrupa por estabelecimento da cotação (nulo nos pedidos do app);
+  // a loja do pedido é loja_id, como na tela de pedidos e no Dashboard de Transferência.
+  const LOJAS = {
+    'b7a4f02e-581b-4e60-9beb-917b9cf7f94c': 'LOJA 01 - JERUSALEM',
+    'd51d158a-d7c3-4212-a151-95162e36db43': 'LOJA 02 - SANTANA',
+    '42ad3c3e-ea4b-4eaa-8a46-86caa79e5a0f': 'LOJA 03 - FLUMINENSE',
+    'e7b34df9-e875-416b-af68-3d63ef3302f2': 'LOJA 04 - ARACAPÉ',
+  };
+  const recebido = (p) => p.recebido === true || p.recebimento === 'total' || p.status === 'recebido';
+  const mapaEst = new Map();
+  for (const p of pedidos) {
+    const nome = LOJAS[p.loja_id] || 'Sem estabelecimento';
+    const g = mapaEst.get(nome) || { nome, pedidos: 0, recebidos: 0, valor: 0 };
+    g.pedidos += 1; if (recebido(p)) g.recebidos += 1; g.valor += Number(p.valor_total || 0);
+    mapaEst.set(nome, g);
+  }
+  const est = [...mapaEst.values()]
+    .map((g) => ({ ...g, percentual: g.pedidos ? (g.recebidos / g.pedidos) * 100 : 0 }))
+    .sort((a, b) => a.nome.localeCompare(b.nome));
 
   const maxEst = Math.max(...est.map((x) => x.pedidos), 1);
   const maxForn = Math.max(...forn.map((x) => x.pedidos), 1);
