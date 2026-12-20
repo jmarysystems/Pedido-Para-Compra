@@ -2,7 +2,7 @@
 import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261218a';
 import { SISTEMA } from './config.js?v=20261218a';
 import * as ui from './ui.js?v=20261218a';
-import * as dashboard from './views/dashboard.js?v=20261218a';
+import * as dashboard from './views/dashboard.js?v=20261219a';
 import * as tela from './views/tela.js?v=20261218a';
 
 const app = document.getElementById('app');
