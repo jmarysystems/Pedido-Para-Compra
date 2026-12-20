@@ -1,5 +1,5 @@
 // Pedidos de compra: lista, busca, itens, recebimento/NF, edição, exclusão e impressão.
-import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261218a';
+import { sb, listar, criar, atualizar, excluir } from '../api.js?v=20261220a';
 import * as ui from '../ui.js?v=20261218a';
 
 const BADGE = {
